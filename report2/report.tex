@@ -1,0 +1,189 @@
+% !TeX program = pdflatex
+% Template báo cáo (khởi tạo từ report/report.tex)
+% Biên dịch: pdflatex report.tex (chạy 2 lần để cập nhật mục lục và khung trang bìa)
+
+\documentclass[oneside,a4paper,12pt]{extarticle}
+
+% Font tiếng Việt
+\usepackage[T5]{fontenc}
+\usepackage[utf8]{inputenc}
+\DeclareTextSymbolDefault{\DH}{T1}
+
+% Tài liệu tham khảo chuẩn IEEE (nhúng trực tiếp bằng thebibliography để pdflatex biên dịch không cần biber)
+% \usepackage[style=ieee,backend=biber]{biblatex}
+% \addbibresource{refs/references.bib}
+\usepackage{xurl}
+\usepackage[unicode]{hyperref}
+
+% Chèn hình
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{subcaption}
+\graphicspath{ {images/} }
+
+% Toán học và mã giả
+\usepackage{amsmath}
+\usepackage{algorithm}
+\usepackage[noend]{algpseudocode}
+\makeatletter
+\def\BState{\State\hskip-\ALG@thistlm}
+\makeatother
+
+% Bảng biểu
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{longtable}
+\newcolumntype{L}[1]{>{\raggedright\let\newline\\\arraybackslash\hspace{0pt}}m{#1}}
+\newcolumntype{C}[1]{>{\centering\let\newline\\\arraybackslash\hspace{0pt}}m{#1}}
+\newcolumntype{R}[1]{>{\raggedleft\let\newline\\\arraybackslash\hspace{0pt}}m{#1}}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+% Định nghĩa ký hiệu cho bảng so sánh (chỉ dùng ký hiệu, không màu)
+\providecommand{\cOK}{\ensuremath{\surd}}       % đạt
+\providecommand{\cNO}{\ensuremath{\times}}      % không đạt
+\providecommand{\cPT}{\ensuremath{\sim}}        % đạt một phần
+\providecommand{\cNA}{--}                       % không đánh giá
+\providecommand{\cINF}{\ensuremath{^{\dagger}}} % suy luận của nhóm
+\providecommand{\cCF}{\ensuremath{^{\ddagger}}} % các nguồn mâu thuẫn nhau
+\ifdefined\cfbcolw\else\newlength{\cfbcolw}\fi
+
+% Đổi tên mặc định tiếng Việt
+\renewcommand{\figurename}{Hình}
+\renewcommand{\tablename}{Bảng}
+\renewcommand{\contentsname}{Mục lục}
+\renewcommand{\listfigurename}{Danh sách hình}
+\renewcommand{\listtablename}{Danh sách bảng}
+\renewcommand{\appendixname}{Phụ lục}
+\renewcommand{\refname}{Tài liệu tham khảo}
+
+% Dãn dòng và thụt đầu dòng
+\usepackage{setspace}
+\onehalfspacing
+\usepackage{indentfirst}
+
+% Canh lề
+\usepackage[
+  top=30mm,
+  bottom=25mm,
+  left=30mm,
+  right=20mm,
+  includefoot]{geometry}
+
+% Trang bìa và hình vẽ TikZ
+\usepackage{tikz}
+\usetikzlibrary{calc,arrows.meta}
+\newcommand\HRule{\rule{\textwidth}{1pt}}
+
+\begin{document}
+
+% =====================================================================
+% 1. TRANG BÌA (Copy nguyên văn từ report/report.tex)
+% =====================================================================
+\begin{titlepage}
+
+\begin{center}
+
+TRƯỜNG ĐẠI HỌC KHOA HỌC TỰ NHIÊN\\
+\textbf{KHOA CÔNG NGHỆ THÔNG TIN}\\[0.5cm]
+{\large \bfseries SEMINAR 2 --- MÔN SINH TRẮC HỌC}\\[0.8cm]
+
+{\large \bfseries NHÓM 9}\\[0.2cm]
+{\normalsize \bfseries Hoàng Ngọc -- 23120146}\\
+{\normalsize \bfseries Võ Tất Toàn -- 23120097}\\
+{\normalsize \bfseries Lê Đức Thành -- 23120165}\\
+{\normalsize \bfseries Lê Quốc Hưng -- 23120270}\\
+{\normalsize \bfseries Nguyễn Viết Toàn -- 23120096}\\[0.6cm]
+
+\includegraphics[width=0.25\textwidth]{logo-khtn.png}\\[0.7cm]
+
+{\normalsize \bfseries CHƯƠNG SÁCH PHÂN CÔNG}\\[0.15cm]
+{\Large \bfseries Chương 19: Biometric System Security}\\[0.1cm]
+{\small Andy Adler, \textit{Handbook of Biometrics}, Springer, 2008, tr.~381--402}\\[0.7cm]
+
+{\normalsize \bfseries BÀI BÁO KHOA HỌC}\\[0.15cm]
+{\large \bfseries FaceAnonyMixer: Cancelable Faces via Identity Consistent Latent Space Mixing}\\[0.15cm]
+{\small M.~T.~Alam, F.~Shamshad, F.~Karray, and K.~Nandakumar}\\[0.45cm]
+
+\begin{minipage}{0.92\textwidth}
+\centering
+\small
+\begin{tabular}{@{}l@{\quad}l@{}}
+\textbf{Đường dẫn bài báo:} & \url{https://arxiv.org/abs/2508.05636} \\
+\textbf{Mã nguồn gốc:} & \url{https://github.com/talha-alam/faceanonymixer} \\
+\textbf{Hội nghị -- Năm:} & IEEE Int. Joint Conf. Biometrics (IJCB), 2025 (tr.~1--10)
+\end{tabular}
+\end{minipage}
+
+\begin{tikzpicture}[remember picture, overlay]
+  \draw[line width = 2pt] ($(current page.north west) + (2cm,-2cm)$) rectangle ($(current page.south east) + (-1.5cm,2cm)$);
+\end{tikzpicture}
+
+\vfill
+Tp. Hồ Chí Minh, tháng 11/2026
+
+\end{center}
+\pagenumbering{gobble}
+\end{titlepage}
+
+% =====================================================================
+% PHẦN MỞ ĐẦU: MỤC LỤC, DANH MỤC
+% =====================================================================
+\clearpage
+\pagenumbering{roman}
+
+\phantomsection
+\addcontentsline{toc}{section}{Mục lục}
+\tableofcontents
+
+% \clearpage
+% \phantomsection
+% \section*{Danh mục các từ viết tắt}
+% \addcontentsline{toc}{section}{Danh mục các từ viết tắt}
+
+% \clearpage
+% \phantomsection
+% \section*{Danh mục các thuật ngữ}
+% \addcontentsline{toc}{section}{Danh mục các thuật ngữ}
+
+% \clearpage
+% \phantomsection
+% \section*{Danh mục các ký hiệu}
+% \addcontentsline{toc}{section}{Danh mục các ký hiệu}
+
+\clearpage
+\phantomsection
+\addcontentsline{toc}{section}{\listtablename}
+\listoftables
+
+\vspace{1em}
+\phantomsection
+\addcontentsline{toc}{section}{\listfigurename}
+\listoffigures
+
+% =====================================================================
+% NỘI DUNG CHÍNH
+% =====================================================================
+\clearpage
+\pagenumbering{arabic}
+
+% Viết các mục nội dung (\section{...}, \subsection{...}) tại đây.
+
+% =====================================================================
+% TÀI LIỆU THAM KHẢO (CHUẨN IEEE)
+% =====================================================================
+% \clearpage
+% \phantomsection
+% \addcontentsline{toc}{section}{Tài liệu tham khảo}
+% \begin{thebibliography}{99}
+% \bibitem{key} ...
+% \end{thebibliography}
+
+% =====================================================================
+% PHỤ LỤC
+% =====================================================================
+% \clearpage
+% \appendix
+% \section{...}
+
+\end{document}
