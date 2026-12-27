@@ -1,0 +1,37 @@
+% Phụ trách: Lê Quốc Hưng (23120270) & Nguyễn Viết Toàn (23120096)
+\subsection{Bảng đối chiếu mã nguồn gốc với bài báo}
+\label{sec:code_mapping}
+
+% TODO: Hoàn thiện bảng đối chiếu file/hàm trong Source/ với công thức/đoạn mô tả trong bài báo FaceAnonyMixer
+\begin{table}[H]
+\centering
+\caption[Bảng đối chiếu thành phần mã nguồn gốc với bài báo FaceAnonyMixer]{Đối chiếu các thành phần chính trong mã nguồn gốc (\texttt{Source/}) với công thức và mô tả trong bài báo FaceAnonyMixer \cite{alam2025}.}
+\label{tab:code_mapping}
+\begin{spacing}{1.08}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}P{3.0cm}P{4.2cm}P{3.0cm}P{4.6cm}@{}}
+\toprule
+\textbf{Thành phần} & \textbf{Tệp \& hàm trong \texttt{Source/}} & \textbf{Mục / Công thức} & \textbf{Vai trò cài đặt} \\
+\midrule
+Tiền xử lý \& căn chỉnh & \texttt{lib/aligner.py} (\texttt{FaceAligner}) & Mục~4 (Pre-processing) & \textit{[TODO: Điền chi tiết]} \\
+\addlinespace[3pt]
+GAN Inversion & \texttt{invert.py} (\texttt{\_build\_e4e}, \texttt{\_pivot\_tune}) & Bước~1 ($\mathbf{z}_r = \mathbf{E}(\mathbf{x}_r)$) & \textit{[TODO: Điền chi tiết]} \\
+\addlinespace[3pt]
+Ánh xạ khóa & \texttt{create\_fake\_dataset.py}, \texttt{pair\_unique.py}, \texttt{protect\_face.py} & Bước~2 ($\mathbf{z}_f = \mathbf{S}(\mathbf{k})$) & \textit{[TODO: Điền chi tiết]} \\
+\addlinespace[3pt]
+Trộn tầng $\mathcal{W}^+$ & \texttt{lib/latent\_code.py} (\texttt{LatentCode}) & Bước~3 (Công thức~1) & \textit{[TODO: Điền chi tiết]} \\
+\addlinespace[3pt]
+Tăng cường dữ liệu & \texttt{lib/augmentations.py} (\texttt{ImageAugmenter}) & Bước~4 ($N$ biến thể) & \textit{[TODO: Điền chi tiết]} \\
+\addlinespace[3pt]
+Hàm mất mát ẩn danh & \texttt{lib/id\_loss.py} (\texttt{IDLoss}) & $\mathcal{L}_{\text{anon}}$ (Công thức~2) & \textit{[TODO: Điền chi tiết]} \\
+\addlinespace[3pt]
+Hàm mất mát danh tính & \texttt{lib/cons\_loss.py} (\texttt{ConsistencyLoss}) & $\mathcal{L}_{\text{idp}}$ (Công thức~3) & \textit{[TODO: Điền chi tiết]} \\
+\addlinespace[3pt]
+Hàm mất mát thuộc tính & \texttt{lib/attr\_loss.py} (\texttt{AttrLoss}) & $\mathcal{L}_{\text{attr}}$ (Công thức~4) & \textit{[TODO: Điền chi tiết]} \\
+\addlinespace[3pt]
+Vòng lặp tối ưu & \texttt{anonymize.py} (\texttt{main}) & Bước~5--6 (Thuật toán~1) & \textit{[TODO: Điền chi tiết]} \\
+\bottomrule
+\end{tabular}
+\end{spacing}
+\end{table}
