@@ -84,8 +84,17 @@ def _create_real_dataset(base_dir: Path, layout: dict[str, list[str]]) -> Path:
         id_dir = base_dir / "train" / real_id
         id_dir.mkdir(parents=True, exist_ok=True)
         for fname in files:
-            (id_dir / fname).write_bytes(b"fake-jpeg-bytes")
+            (id_dir / fname).write_bytes(f"jpeg-{real_id}-{fname}".encode("utf-8"))
     return base_dir
+
+
+def _create_inversion_latents(variant: str, stems: list[str]) -> Path:
+    """Create ``datasets/inv_pivot/<variant>/latents/<stem>.pt`` in CWD."""
+    latents_dir = Path("datasets") / "inv_pivot" / variant / "latents"
+    latents_dir.mkdir(parents=True, exist_ok=True)
+    for stem in stems:
+        (latents_dir / f"{stem}.pt").write_bytes(f"inv-latent-{variant}-{stem}".encode("utf-8"))
+    return latents_dir
 
 
 def _create_fake_pool(pool_dir: Path, fake_hashes: list[str], *, with_latent: bool = True) -> Path:
@@ -94,9 +103,9 @@ def _create_fake_pool(pool_dir: Path, fake_hashes: list[str], *, with_latent: bo
     for h in fake_hashes:
         sample_dir = pool_dir / h
         sample_dir.mkdir(parents=True, exist_ok=True)
-        (sample_dir / "image.jpg").write_bytes(b"fake-face-jpg")
+        (sample_dir / "image.jpg").write_bytes(f"fake-face-jpg-{h}".encode("utf-8"))
         if with_latent:
-            (sample_dir / "latent_code_w+.pt").write_bytes(b"fake-latent-pt")
+            (sample_dir / "latent_code_w+.pt").write_bytes(f"fake-latent-pt-{h}".encode("utf-8"))
     return pool_dir
 
 
@@ -169,16 +178,17 @@ def test_public_function_signatures_match_spec():
     assert sig_run.parameters["seed"].default == 42
 
 
-# ── ensure_fake_pool (B4, B5, disabled feature extractors) ────────────────────
+# ── ensure_fake_pool (B4, B5, pool_meta.json provenance) ──────────────────────
 
 
-def test_ensure_fake_pool_disables_feature_extractors_and_fixes_seed(isolated_env, monkeypatch):
+def test_ensure_fake_pool_disables_feature_extractors_records_seed_and_blocks_seed_change(
+    isolated_env, monkeypatch
+):
     calls: list[dict] = []
     fake_cfd = types.ModuleType("create_fake_dataset")
 
     def fake_main():
         argv = list(sys.argv[1:])
-        # Capture RNG value right at the start of main() to verify trap B5 seeding.
         calls.append(
             {
                 "argv": argv,
@@ -202,45 +212,85 @@ def test_ensure_fake_pool_disables_feature_extractors_and_fixes_seed(isolated_en
     assert "--num-samples" in argv
     assert argv[argv.index("--num-samples") + 1] == "4"
 
-    # Trap B4: place a key map inside pool_dir and call ensure_fake_pool again.
-    # It must NOT re-invoke create_fake_dataset (which would rmtree the pool and map).
+    meta_file = Path(pool_dir) / protect_mod._POOL_META_FILENAME
+    assert meta_file.is_file()
+    assert json.loads(meta_file.read_text(encoding="utf-8")) == {
+        "seed": 123,
+        "num_samples": 4,
+    }
+
+    # Trap B4: place a key map inside pool_dir and call again with the SAME seed.
     map_inside_pool = Path(pool_dir) / "random_nn_map_v_per_identity_seed42.json"
     map_inside_pool.write_text('{"id0/0.jpg": "h0/image.jpg"}', encoding="utf-8")
 
-    pool_dir_2 = ensure_fake_pool(num_samples=4, seed=999)
-    assert pool_dir_2 == expected_dir
+    pool_dir_same = ensure_fake_pool(num_samples=4, seed=123)
+    assert pool_dir_same == expected_dir
     assert len(calls) == 1
     assert map_inside_pool.is_file()
+
+    # Calling again with a DIFFERENT seed must raise without returning or deleting the pool.
+    with pytest.raises(RuntimeError, match="seed"):
+        ensure_fake_pool(num_samples=4, seed=999)
+    assert len(calls) == 1
+    assert map_inside_pool.is_file()
+    assert (Path(pool_dir) / "h0" / "latent_code_w+.pt").is_file()
+
+
+def test_ensure_fake_pool_raises_when_complete_pool_lacks_provenance_file(
+    isolated_env, monkeypatch
+):
+    fake_cfd = types.ModuleType("create_fake_dataset")
+    called = []
+    fake_cfd.main = lambda: called.append(True)
+    monkeypatch.setitem(sys.modules, "create_fake_dataset", fake_cfd)
+
+    pool_path = Path("datasets/fake/fake_dataset_stylegan2_ffhq1024-0.7-3")
+    _create_fake_pool(pool_path, ["h0", "h1", "h2"], with_latent=True)
+
+    with pytest.raises(RuntimeError, match=protect_mod._POOL_META_FILENAME) as exc_info:
+        ensure_fake_pool(num_samples=3, seed=42)
+    # Error message guides user on how to resolve (delete pool or write provenance JSON).
+    assert "Delete" in str(exc_info.value) or "delete" in str(exc_info.value)
+    assert not called
+    assert (pool_path / "h0" / "image.jpg").is_file()
 
 
 def test_ensure_fake_pool_regenerates_when_pool_incomplete_and_reproducible_seed(
     isolated_env, monkeypatch
 ):
+    import shutil
+
     rng_samples: list[float] = []
     fake_cfd = types.ModuleType("create_fake_dataset")
+    pool_path = Path("datasets/fake/fake_dataset_stylegan2_ffhq1024-0.7-4")
 
     def fake_main():
         rng_samples.append(float(torch.rand(1).item()))
+        if pool_path.exists():
+            shutil.rmtree(pool_path)
+        _create_fake_pool(pool_path, ["h0", "h1", "h2", "h3"], with_latent=True)
 
     fake_cfd.main = fake_main
     monkeypatch.setitem(sys.modules, "create_fake_dataset", fake_cfd)
 
     # Create 3 valid + 1 missing latent_code_w+.pt when 4 are required -> must regenerate.
-    pool_path = Path("datasets/fake/fake_dataset_stylegan2_ffhq1024-0.7-4")
     _create_fake_pool(pool_path, ["h0", "h1", "h2"], with_latent=True)
     _create_fake_pool(pool_path, ["h3_incomplete"], with_latent=False)
 
     ensure_fake_pool(num_samples=4, seed=77)
+    shutil.rmtree(pool_path)
     ensure_fake_pool(num_samples=4, seed=77)
     assert len(rng_samples) == 2
     assert rng_samples[0] == rng_samples[1]
 
 
-def test_ensure_fake_pool_rejects_non_positive_samples():
+def test_ensure_fake_pool_rejects_invalid_arguments():
     with pytest.raises(ValueError):
         ensure_fake_pool(num_samples=0)
     with pytest.raises(ValueError):
         ensure_fake_pool(num_samples=-5)
+    with pytest.raises(TypeError):
+        ensure_fake_pool(num_samples=10, seed=True)
 
 
 # ── make_key_map (parity with pair_unique.py, shared mode, B1 naming) ─────────
@@ -310,7 +360,6 @@ def test_make_key_map_shared_mode_uses_single_fake_face(isolated_env, monkeypatc
             "n000003": ["000004.jpg", "000005.jpg"],
         },
     )
-    # Even a pool with just 2 fake faces suffices for 3 identities in shared mode.
     pool_dir = _create_fake_pool(
         isolated_env / "datasets" / "fake" / "pool_small",
         [f"hash_{i:02d}" for i in range(8)],
@@ -345,24 +394,20 @@ def test_make_key_map_validation_errors(isolated_env, monkeypatch):
     tiny_pool = _create_fake_pool(isolated_env / "pool_tiny", ["only_one_fake"])
     register_dataset("sub-inv0", str(dataset_root))
 
-    # Insufficient fake faces for per_identity mode (1 < 3).
     with pytest.raises(ValueError, match="Not enough fake identities"):
         make_key_map("sub-inv0", str(tiny_pool), key_seed=42, mode="per_identity")
 
-    # Shared mode succeeds with only 1 fake face.
     shared_path = make_key_map("sub-inv0", str(tiny_pool), key_seed=42, mode="shared")
     assert Path(shared_path).is_file()
 
-    # Invalid mode.
     with pytest.raises(ValueError, match="Unsupported mode"):
         make_key_map("sub-inv0", str(tiny_pool), key_seed=42, mode="invalid_mode")
 
-    # Unregistered dataset variant.
     with pytest.raises(KeyError):
         make_key_map("unknown-variant", str(tiny_pool), key_seed=42)
 
 
-# ── run_protection (B1, B5, B6, output image count check) ─────────────────────
+# ── run_protection (latents pre-checks, B1, B5, B6, provenance, count) ────────
 
 
 def _install_mock_anonymize(monkeypatch, datasets_dict: dict[str, str], log: list[dict]):
@@ -415,11 +460,61 @@ def _install_mock_anonymize(monkeypatch, datasets_dict: dict[str, str], log: lis
                 "torch_rand": float(torch.rand(1).item()),
                 "pre_existing_data": pre_existing_data,
                 "pre_existing_codes": pre_existing_codes,
+                "meta_existed_during_run": (
+                    Path(out_dir) / protect_mod._PROTECTION_META_FILENAME
+                ).is_file(),
             }
         )
 
     fake_anon.main = fake_main
     monkeypatch.setitem(sys.modules, "anonymize", fake_anon)
+
+
+def test_run_protection_raises_when_inversion_latents_missing(isolated_env, monkeypatch):
+    fake_cfg = _install_minimal_fake_lib(monkeypatch)
+    dataset_root = _create_real_dataset(
+        isolated_env / "datasets" / "sub",
+        {"id1": ["01.jpg", "02.jpg"], "id2": ["03.jpg"]},
+    )
+    pool_dir = _create_fake_pool(isolated_env / "datasets" / "fake" / "pool", ["f1", "f2"])
+    variant = "celebahq-subset-inv0"
+    register_dataset(variant, str(dataset_root))
+    # Only create 01.pt; leave 02.pt and 03.pt missing.
+    _create_inversion_latents(variant, ["01"])
+    km = make_key_map(variant, str(pool_dir), key_seed=42)
+
+    run_log: list[dict] = []
+    _install_mock_anonymize(monkeypatch, fake_cfg.DATASETS, run_log)
+
+    with pytest.raises(FileNotFoundError, match=r"Missing 2/3") as exc_info:
+        run_protection(variant, km)
+    assert "02.pt" in str(exc_info.value)
+    assert len(run_log) == 0
+
+
+def test_run_protection_raises_when_fake_latent_code_missing(isolated_env, monkeypatch):
+    fake_cfg = _install_minimal_fake_lib(monkeypatch)
+    dataset_root = _create_real_dataset(
+        isolated_env / "datasets" / "sub",
+        {"id1": ["01.jpg"]},
+    )
+    # Create image.jpg ONLY (no latent_code_w+.pt) in fake pool.
+    pool_dir = _create_fake_pool(
+        isolated_env / "datasets" / "fake" / "pool",
+        ["f1"],
+        with_latent=False,
+    )
+    variant = "sub-inv0"
+    register_dataset(variant, str(dataset_root))
+    _create_inversion_latents(variant, ["01"])
+    km = make_key_map(variant, str(pool_dir), key_seed=42)
+
+    run_log: list[dict] = []
+    _install_mock_anonymize(monkeypatch, fake_cfg.DATASETS, run_log)
+
+    with pytest.raises(FileNotFoundError, match=r"latent_code_w\+\.pt"):
+        run_protection(variant, km)
+    assert len(run_log) == 0
 
 
 def test_run_protection_two_keys_produce_distinct_experiment_dirs(isolated_env, monkeypatch):
@@ -440,6 +535,7 @@ def test_run_protection_two_keys_produce_distinct_experiment_dirs(isolated_env, 
     )
     variant = "celebahq-subset-inv0"
     register_dataset(variant, str(dataset_root))
+    _create_inversion_latents(variant, ["01", "02", "03"])
 
     run_log: list[dict] = []
     _install_mock_anonymize(monkeypatch, DATASETS, run_log)
@@ -450,27 +546,26 @@ def test_run_protection_two_keys_produce_distinct_experiment_dirs(isolated_env, 
 
     exp_key1 = run_protection(variant, km_key1, seed=42)
     exp_key2 = run_protection(variant, km_key2, seed=42)
-    # Test integer 0 ablation weight (e.g. E8 lambda_consistency=0) matches anon_exp_dir hash.
     exp_ablation = run_protection(variant, km_shared, lambda_consistency=0, seed=42)
 
     assert exp_key1 != exp_key2
     assert exp_key1 != exp_ablation
     assert exp_key2 != exp_ablation
     assert len(run_log) == 3
+    assert all(entry["meta_existed_during_run"] for entry in run_log)
 
-    # Verify returned directory equals real lib.auxiliary.anon_exp_dir.
     assert exp_key1 == anon_exp_dir(run_log[0]["args"])
     assert exp_key2 == anon_exp_dir(run_log[1]["args"])
     assert exp_ablation == anon_exp_dir(run_log[2]["args"])
 
-    # Both experiment directories hold all 3 protected images independently.
     for exp_dir in (exp_key1, exp_key2, exp_ablation):
+        assert (Path(exp_dir) / protect_mod._PROTECTION_META_FILENAME).is_file()
         assert (Path(exp_dir) / "data" / "id_a" / "01.jpg").is_file()
         assert (Path(exp_dir) / "data" / "id_a" / "02.jpg").is_file()
         assert (Path(exp_dir) / "data" / "id_b" / "03.jpg").is_file()
 
 
-def test_run_protection_cleans_incomplete_identities_and_keeps_complete_ones(
+def test_run_protection_interrupted_run_resumes_same_seed_and_blocks_seed_change(
     isolated_env, monkeypatch
 ):
     fake_cfg = _install_minimal_fake_lib(monkeypatch)
@@ -488,44 +583,63 @@ def test_run_protection_cleans_incomplete_identities_and_keeps_complete_ones(
     )
     variant = "celebahq-subset-inv0"
     register_dataset(variant, str(dataset_root))
+    _create_inversion_latents(variant, ["a1", "a2", "b1", "b2", "c1", "c2"])
     km = make_key_map(variant, str(pool_dir), key_seed=42, mode="per_identity")
 
-    run_log: list[dict] = []
-    _install_mock_anonymize(monkeypatch, fake_cfg.DATASETS, run_log)
-
-    # Compute the target experiment dir before populating partial resume state.
+    # Compute target experiment dir so the interrupted mock writes partial outputs there.
     parser = _build_mock_anonymize_parser(fake_cfg.DATASETS)
     parsed = parser.parse_args(["--dataset", variant, "--fake-nn-map", km])
     exp_dir = Path(protect_mod._resolve_anon_exp_dir(vars(parsed)))
 
-    # 1) Complete identity: 2/2 .jpg and 2/2 .pt with sentinel bytes that must NOT be overwritten.
-    for stem in ("a1", "a2"):
-        p_jpg = exp_dir / "data" / "id_complete" / f"{stem}.jpg"
-        p_pt = exp_dir / "latent_codes" / "id_complete" / f"{stem}.pt"
-        p_jpg.parent.mkdir(parents=True, exist_ok=True)
-        p_pt.parent.mkdir(parents=True, exist_ok=True)
-        p_jpg.write_bytes(f"KEEP-JPG-{stem}".encode("utf-8"))
-        p_pt.write_bytes(f"KEEP-PT-{stem}".encode("utf-8"))
+    # Run 1: simulate an interrupted anonymize run that finishes 1 person, leaves 2 partial.
+    interrupted_anon = types.ModuleType("anonymize")
 
-    # 2) Incomplete identity #1: interrupted after saving 1 of 2 images.
-    (exp_dir / "data" / "id_partial_both").mkdir(parents=True, exist_ok=True)
-    (exp_dir / "latent_codes" / "id_partial_both").mkdir(parents=True, exist_ok=True)
-    (exp_dir / "data" / "id_partial_both" / "b1.jpg").write_bytes(b"STALE-B1-JPG")
-    (exp_dir / "latent_codes" / "id_partial_both" / "b1.pt").write_bytes(b"STALE-B1-PT")
+    def interrupted_main():
+        # Provenance file MUST already be written BEFORE anonymize.main() runs.
+        assert (exp_dir / protect_mod._PROTECTION_META_FILENAME).is_file()
+        for stem in ("a1", "a2"):
+            p_jpg = exp_dir / "data" / "id_complete" / f"{stem}.jpg"
+            p_pt = exp_dir / "latent_codes" / "id_complete" / f"{stem}.pt"
+            p_jpg.parent.mkdir(parents=True, exist_ok=True)
+            p_pt.parent.mkdir(parents=True, exist_ok=True)
+            p_jpg.write_bytes(f"KEEP-JPG-{stem}".encode("utf-8"))
+            p_pt.write_bytes(f"KEEP-PT-{stem}".encode("utf-8"))
 
-    # 3) Incomplete identity #2: interrupted right after lc.save() of c2.pt before c2.jpg saved.
-    (exp_dir / "data" / "id_partial_missing_jpg").mkdir(parents=True, exist_ok=True)
-    (exp_dir / "latent_codes" / "id_partial_missing_jpg").mkdir(parents=True, exist_ok=True)
-    (exp_dir / "data" / "id_partial_missing_jpg" / "c1.jpg").write_bytes(b"STALE-C1-JPG")
-    (exp_dir / "latent_codes" / "id_partial_missing_jpg" / "c1.pt").write_bytes(b"STALE-C1-PT")
-    (exp_dir / "latent_codes" / "id_partial_missing_jpg" / "c2.pt").write_bytes(b"STALE-C2-PT")
+        (exp_dir / "data" / "id_partial_both").mkdir(parents=True, exist_ok=True)
+        (exp_dir / "latent_codes" / "id_partial_both").mkdir(parents=True, exist_ok=True)
+        (exp_dir / "data" / "id_partial_both" / "b1.jpg").write_bytes(b"STALE-B1-JPG")
+        (exp_dir / "latent_codes" / "id_partial_both" / "b1.pt").write_bytes(b"STALE-B1-PT")
 
+        (exp_dir / "data" / "id_partial_missing_jpg").mkdir(parents=True, exist_ok=True)
+        (exp_dir / "latent_codes" / "id_partial_missing_jpg").mkdir(parents=True, exist_ok=True)
+        (exp_dir / "data" / "id_partial_missing_jpg" / "c1.jpg").write_bytes(b"STALE-C1-JPG")
+        (exp_dir / "latent_codes" / "id_partial_missing_jpg" / "c1.pt").write_bytes(b"STALE-C1-PT")
+        (exp_dir / "latent_codes" / "id_partial_missing_jpg" / "c2.pt").write_bytes(b"STALE-C2-PT")
+        raise RuntimeError("Simulated Colab disconnect mid-identity")
+
+    interrupted_anon.main = interrupted_main
+    monkeypatch.setitem(sys.modules, "anonymize", interrupted_anon)
+
+    with pytest.raises(RuntimeError, match="Simulated Colab disconnect"):
+        run_protection(variant, km, seed=99)
+
+    assert (exp_dir / protect_mod._PROTECTION_META_FILENAME).is_file()
+
+    # Now install normal mock anonymize for resume attempts.
+    run_log: list[dict] = []
+    _install_mock_anonymize(monkeypatch, fake_cfg.DATASETS, run_log)
+
+    # Attempting to resume the interrupted run with a DIFFERENT seed is blocked before cleanup.
+    with pytest.raises(RuntimeError, match="seed"):
+        run_protection(variant, km, seed=100)
+    assert len(run_log) == 0
+    assert (exp_dir / "data" / "id_partial_both" / "b1.jpg").is_file()
+
+    # Resuming with the SAME seed cleans incomplete identities, preserves complete ones, and succeeds.
     returned_dir = run_protection(variant, km, seed=99)
     assert Path(returned_dir) == exp_dir
     assert len(run_log) == 1
 
-    # Verify state observed by anonymize.main() right when it started:
-    # id_complete was kept intact; both incomplete identities were cleaned completely.
     seen = run_log[0]
     assert seen["pre_existing_data"]["id_complete"] == ["a1.jpg", "a2.jpg"]
     assert seen["pre_existing_codes"]["id_complete"] == ["a1.pt", "a2.pt"]
@@ -534,25 +648,89 @@ def test_run_protection_cleans_incomplete_identities_and_keeps_complete_ones(
     assert seen["pre_existing_data"]["id_partial_missing_jpg"] == []
     assert seen["pre_existing_codes"]["id_partial_missing_jpg"] == []
 
-    # Complete identity kept its original sentinel bytes untouched.
     assert (exp_dir / "data" / "id_complete" / "a1.jpg").read_bytes() == b"KEEP-JPG-a1"
     assert (exp_dir / "data" / "id_complete" / "a2.jpg").read_bytes() == b"KEEP-JPG-a2"
     assert (exp_dir / "latent_codes" / "id_complete" / "a1.pt").read_bytes() == b"KEEP-PT-a1"
 
-    # Incomplete identities were regenerated with all images present.
     for id_name, stems in (
         ("id_partial_both", ("b1", "b2")),
         ("id_partial_missing_jpg", ("c1", "c2")),
     ):
         for stem in stems:
-            jpg_bytes = (exp_dir / "data" / id_name / f"{stem}.jpg").read_bytes()
-            pt_bytes = (exp_dir / "latent_codes" / id_name / f"{stem}.pt").read_bytes()
-            assert jpg_bytes.startswith(b"fresh-jpg-")
-            assert pt_bytes.startswith(b"fresh-pt-")
+            assert (exp_dir / "data" / id_name / f"{stem}.jpg").read_bytes().startswith(
+                b"fresh-jpg-"
+            )
+            assert (exp_dir / "latent_codes" / id_name / f"{stem}.pt").read_bytes().startswith(
+                b"fresh-pt-"
+            )
 
-    # Re-running when 100% of identities are now complete skips invoking anonymize again.
+    # Re-running when 100% complete with matching provenance returns without re-invoking anonymize.
     returned_again = run_protection(variant, km, seed=99)
     assert Path(returned_again) == exp_dir
+    assert len(run_log) == 1
+
+
+def test_run_protection_blocks_seed_change_modified_pool_modified_inv_and_missing_meta(
+    isolated_env, monkeypatch
+):
+    fake_cfg = _install_minimal_fake_lib(monkeypatch)
+    dataset_root = _create_real_dataset(
+        isolated_env / "datasets" / "sub",
+        {"id1": ["01.jpg", "02.jpg"]},
+    )
+    pool_dir = _create_fake_pool(
+        isolated_env / "datasets" / "fake" / "pool",
+        ["f1", "f2"],
+    )
+    variant = "sub-inv0"
+    register_dataset(variant, str(dataset_root))
+    inv_dir = _create_inversion_latents(variant, ["01", "02"])
+    km = make_key_map(variant, str(pool_dir), key_seed=42, mode="shared")
+
+    run_log: list[dict] = []
+    _install_mock_anonymize(monkeypatch, fake_cfg.DATASETS, run_log)
+
+    exp_dir = Path(run_protection(variant, km, seed=42))
+    assert len(run_log) == 1
+
+    # 1) Changing seed on an existing completed folder is blocked.
+    with pytest.raises(RuntimeError, match="seed"):
+        run_protection(variant, km, seed=43)
+
+    # 2) Modifying used fake pool latent_code_w+.pt content is blocked.
+    mapped_val = next(iter(json.loads(Path(km).read_text(encoding="utf-8")).values()))
+    used_fake_dir = Path(mapped_val).parent.name
+    fake_pt_path = pool_dir / used_fake_dir / "latent_code_w+.pt"
+    orig_fake_bytes = fake_pt_path.read_bytes()
+    fake_pt_path.write_bytes(b"TAMPERED-POOL-LATENT")
+    with pytest.raises(RuntimeError, match="latents_sha256"):
+        run_protection(variant, km, seed=42)
+    fake_pt_path.write_bytes(orig_fake_bytes)
+
+    # 3) Modifying inversion latent content is blocked.
+    inv_pt_path = inv_dir / "01.pt"
+    orig_inv_bytes = inv_pt_path.read_bytes()
+    inv_pt_path.write_bytes(b"TAMPERED-INV-LATENT")
+    with pytest.raises(RuntimeError, match="latents_sha256"):
+        run_protection(variant, km, seed=42)
+    inv_pt_path.write_bytes(orig_inv_bytes)
+
+    # 4) Modifying key_map JSON content in-place under same filename is blocked.
+    orig_km_text = Path(km).read_text(encoding="utf-8")
+    Path(km).write_text(orig_km_text + "\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="key_map_sha256"):
+        run_protection(variant, km, seed=42)
+    Path(km).write_text(orig_km_text, encoding="utf-8")
+
+    # After restoring original files, same seed + inputs succeed again.
+    assert Path(run_protection(variant, km, seed=42)) == exp_dir
+    assert len(run_log) == 1
+
+    # 5) Deleting protection_meta.json while results exist in exp_dir is blocked.
+    meta_file = exp_dir / protect_mod._PROTECTION_META_FILENAME
+    meta_file.unlink()
+    with pytest.raises(RuntimeError, match=protect_mod._PROTECTION_META_FILENAME):
+        run_protection(variant, km, seed=42)
     assert len(run_log) == 1
 
 
@@ -565,9 +743,9 @@ def test_run_protection_raises_when_output_count_differs_from_input(isolated_env
     pool_dir = _create_fake_pool(isolated_env / "datasets" / "fake" / "pool", ["f1", "f2"])
     variant = "sub-inv0"
     register_dataset(variant, str(dataset_root))
+    _create_inversion_latents(variant, ["01", "02"])
     km = make_key_map(variant, str(pool_dir), key_seed=42)
 
-    # Mock anonymize that writes only 1 of the 2 expected output images.
     broken_anon = types.ModuleType("anonymize")
 
     def broken_main():
@@ -594,9 +772,9 @@ def test_run_protection_rejects_key_map_outside_fake_pool(isolated_env, monkeypa
     pool_dir = _create_fake_pool(isolated_env / "datasets" / "fake" / "pool", ["f1"])
     variant = "sub-inv0"
     register_dataset(variant, str(dataset_root))
+    _create_inversion_latents(variant, ["01"])
     km_in_pool = make_key_map(variant, str(pool_dir), key_seed=42)
 
-    # Copy map outside pool_dir (violating trap B1: dirname(map) is no longer pool root).
     outside_dir = isolated_env / "outside"
     outside_dir.mkdir()
     km_outside = outside_dir / Path(km_in_pool).name
@@ -619,6 +797,7 @@ def test_run_protection_sets_seed_before_each_run(isolated_env, monkeypatch):
     pool_dir = _create_fake_pool(isolated_env / "datasets" / "fake" / "pool", ["f1", "f2"])
     variant = "sub-inv0"
     register_dataset(variant, str(dataset_root))
+    _create_inversion_latents(variant, ["01"])
     km1 = make_key_map(variant, str(pool_dir), key_seed=42)
     km2 = make_key_map(variant, str(pool_dir), key_seed=43)
 
