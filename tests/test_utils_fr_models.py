@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import hashlib
 import inspect
+import os
 from pathlib import Path
 import sys
 import types
 import zipfile
 
+import cv2
 import numpy as np
 from PIL import Image
 import pytest
@@ -192,8 +194,93 @@ def test_embed_folder_cache_model_mismatch_raises(tmp_path: Path, monkeypatch: p
     cache_file = tmp_path / "emb.npz"
     fr_models.embed_folder(str(data_root), "irse50", cache=str(cache_file))
 
-    with pytest.raises(ValueError, match="irse50"):
+    with pytest.raises(ValueError, match="model mismatch"):
         fr_models.embed_folder(str(data_root), "ir152", cache=str(cache_file))
+
+
+def test_embed_folder_cache_fingerprint_rejects_different_images_and_legacy_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(fr_models, "load_fr_model", lambda m, **kw: _DeterministicFakeModel(8))
+    monkeypatch.setattr(fr_models, "_create_mtcnn_detector", lambda dev: _FakeMTCNN())
+
+    # 1. Two different folders with identical (id, stem) layout but different image bytes
+    dir_a = tmp_path / "dir_a"
+    dir_b = tmp_path / "dir_b"
+    _make_rgb_image(dir_a / "p1" / "001.jpg", (220, 40, 40))
+    _make_rgb_image(dir_a / "p1" / "002.jpg", (40, 220, 40))
+    _make_rgb_image(dir_b / "p1" / "001.jpg", (220, 40, 40))
+    _make_rgb_image(dir_b / "p1" / "002.jpg", (40, 40, 220))
+
+    cache_file = tmp_path / "shared.npz"
+    res_a = fr_models.embed_folder(str(dir_a), "irse50", cache=str(cache_file))
+
+    # Touching mtime without changing content must STILL hit cache (mtime is ignored)
+    p = dir_a / "p1" / "001.jpg"
+    os.utime(p, (p.stat().st_atime + 1234, p.stat().st_mtime + 1234))
+    res_a_hit = fr_models.embed_folder(str(dir_a), "irse50", cache=str(cache_file))
+    np.testing.assert_array_equal(res_a_hit["emb"], res_a["emb"])
+
+    # Calling with dir_b sharing the same cache path MUST raise, not return dir_a's result
+    with pytest.raises(ValueError, match="image content hash mismatch"):
+        fr_models.embed_folder(str(dir_b), "irse50", cache=str(cache_file))
+
+    # 2. Modifying one image inside dir_a MUST raise
+    _make_rgb_image(dir_a / "p1" / "002.jpg", (123, 210, 77))
+    with pytest.raises(ValueError, match="image content hash mismatch"):
+        fr_models.embed_folder(str(dir_a), "irse50", cache=str(cache_file))
+
+    # 3. Changing (id, stem) list MUST raise
+    dir_c = tmp_path / "dir_c"
+    _make_rgb_image(dir_c / "p1" / "001.jpg", (220, 40, 40))
+    with pytest.raises(ValueError, match=r"\(id, stem\) list mismatch"):
+        fr_models.embed_folder(str(dir_c), "irse50", cache=str(cache_file))
+
+    # 4. Legacy cache missing fingerprint fields MUST be rejected
+    legacy_cache = tmp_path / "legacy.npz"
+    np.savez(
+        legacy_cache,
+        emb=np.ones((1, 8), dtype=np.float32),
+        ids=np.asarray(["p1"], dtype=str),
+        stems=np.asarray(["001"], dtype=str),
+        model=np.asarray("irse50", dtype=str),
+    )
+    with pytest.raises(ValueError, match="missing required fingerprint fields"):
+        fr_models.embed_folder(str(dir_c), "irse50", cache=str(legacy_cache))
+
+    # 5. Preprocessing version mismatch MUST raise
+    cache_v = tmp_path / "preproc.npz"
+    fr_models.embed_folder(str(dir_c), "irse50", cache=str(cache_v))
+    monkeypatch.setattr(fr_models, "PREPROCESS_VERSION", "v999_changed")
+    with pytest.raises(ValueError, match="preprocessing version mismatch"):
+        fr_models.embed_folder(str(dir_c), "irse50", cache=str(cache_v))
+
+
+def test_embed_folder_cache_weight_sha256_mismatch_raises(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    data_root = tmp_path / "imgs"
+    _make_rgb_image(data_root / "p1" / "001.jpg", (180, 150, 120))
+
+    wdir = tmp_path / "weights"
+    wdir.mkdir()
+    wfile = wdir / fr_models.WEIGHT_SOURCES["irse50"]["filename"]
+    wfile.write_bytes(b"weights-version-1")
+
+    monkeypatch.setattr(fr_models, "load_fr_model", lambda m, **kw: _DeterministicFakeModel(8))
+    monkeypatch.setattr(fr_models, "_create_mtcnn_detector", lambda dev: _FakeMTCNN())
+
+    cache_file = tmp_path / "wcache.npz"
+    fr_models.embed_folder(
+        str(data_root), "irse50", cache=str(cache_file), weights_dir=str(wdir)
+    )
+
+    # Replace weight file content -> weight SHA-256 mismatch must raise
+    wfile.write_bytes(b"weights-version-2")
+    with pytest.raises(ValueError, match="weight SHA-256 mismatch"):
+        fr_models.embed_folder(
+            str(data_root), "irse50", cache=str(cache_file), weights_dir=str(wdir)
+        )
 
 
 def test_mtcnn_center_crop_fallback_counted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys):
@@ -212,6 +299,103 @@ def test_mtcnn_center_crop_fallback_counted(tmp_path: Path, monkeypatch: pytest.
     np.testing.assert_allclose(np.linalg.norm(res["emb"], axis=1), np.ones(3), atol=1e-6)
     captured = capsys.readouterr().out
     assert "2/3" in captured
+
+
+def test_mtcnn_100_percent_fallback_warns_clearly(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+):
+    data_root = tmp_path / "all_fail"
+    _make_rgb_image(data_root / "p1" / "001.jpg", (10, 20, 30))
+    _make_rgb_image(data_root / "p1" / "002.jpg", (15, 25, 35))
+
+    monkeypatch.setattr(fr_models, "load_fr_model", lambda m, **kw: _DeterministicFakeModel(8))
+    monkeypatch.setattr(fr_models, "_create_mtcnn_detector", lambda dev: _FakeMTCNN(fail_on_red_below=255))
+
+    with pytest.warns(UserWarning, match="100%"):
+        res = fr_models.embed_folder(str(data_root), "irse50")
+    assert res["fallback_count"] == 2
+    assert "100%" in capsys.readouterr().out
+
+
+def test_mtcnn_real_exception_propagates_with_image_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    data_root = tmp_path / "err_imgs"
+    bad_img = data_root / "p1" / "broken_sample.jpg"
+    _make_rgb_image(bad_img, (150, 150, 150))
+
+    class _CrashingDetector:
+        def detect(self, img, landmarks=True):
+            raise RuntimeError("synthetic CUDA OOM")
+
+    monkeypatch.setattr(fr_models, "load_fr_model", lambda m, **kw: _DeterministicFakeModel(8))
+    monkeypatch.setattr(fr_models, "_create_mtcnn_detector", lambda dev: _CrashingDetector())
+
+    with pytest.raises(RuntimeError, match="broken_sample.jpg") as exc_info:
+        fr_models.embed_folder(str(data_root), "irse50")
+    assert "synthetic CUDA OOM" in str(exc_info.value)
+
+
+def test_umeyama_5pt_similarity_known_transform_and_alignment():
+    # Ground-truth forward transform mapping canonical 112x112 landmarks -> source image coordinates
+    theta = np.deg2rad(25.0)
+    scale_fwd = 1.6
+    rot_fwd = np.array(
+        [[np.cos(theta), -np.sin(theta)], [np.sin(theta), np.cos(theta)]],
+        dtype=np.float64,
+    )
+    t_fwd = np.array([45.0, 30.0], dtype=np.float64)
+
+    ref_pts = fr_models._ARCFACE_REF_5PTS.astype(np.float64)
+    src_pts = (scale_fwd * (ref_pts @ rot_fwd.T)) + t_fwd
+
+    mat = fr_models._umeyama_similarity_2d(src_pts, ref_pts)
+    assert mat is not None and mat.shape == (2, 3)
+
+    # Expected inverse similarity transform: x_ref = (1/s) * R^T @ (x_src - t)
+    expected_lin = (1.0 / scale_fwd) * rot_fwd.T
+    expected_t = -(expected_lin @ t_fwd)
+    np.testing.assert_allclose(mat[:, :2], expected_lin, atol=1e-5)
+    np.testing.assert_allclose(mat[:, 2], expected_t, atol=1e-4)
+
+    # Verify all 5 points map back to canonical ArcFace coordinates
+    mapped = (src_pts @ mat[:, :2].T) + mat[:, 2]
+    np.testing.assert_allclose(mapped, ref_pts, atol=1e-4)
+
+    # Verify Umeyama uses least squares across all 5 noisy points with proper rotation (det=+1)
+    noisy_src = src_pts + np.array(
+        [[0.8, -0.5], [-0.4, 0.7], [0.3, 0.2], [-0.6, -0.4], [0.2, 0.5]],
+        dtype=np.float64,
+    )
+    mat_noisy = fr_models._umeyama_similarity_2d(noisy_src, ref_pts)
+    assert mat_noisy is not None
+    lin = mat_noisy[:, :2].astype(np.float64)
+    est_scale = np.sqrt(np.linalg.det(lin))
+    est_rot = lin / est_scale
+    np.testing.assert_allclose(est_rot.T @ est_rot, np.eye(2), atol=1e-6)
+    assert np.isclose(np.linalg.det(est_rot), 1.0, atol=1e-6)
+
+    # End-to-end align_face_mtcnn test: place 5 distinct bright dots at src_pts on a canvas
+    # and check they warp onto the canonical ref_pts positions in the 112x112 output.
+    canvas = np.zeros((256, 256, 3), dtype=np.uint8)
+    for x_p, y_p in src_pts:
+        cv2.circle(canvas, (int(round(x_p)), int(round(y_p))), radius=4, color=(255, 255, 255), thickness=-1)
+
+    class _KnownLandmarkDetector:
+        def detect(self, img, landmarks=True):
+            boxes = np.array([[10.0, 10.0, 240.0, 240.0]], dtype=np.float32)
+            probs = np.array([0.99], dtype=np.float32)
+            pts = src_pts.astype(np.float32)[None, :, :]
+            return boxes, probs, pts
+
+    aligned_img, used_fallback = fr_models.align_face_mtcnn(
+        Image.fromarray(canvas, mode="RGB"), "irse50", _KnownLandmarkDetector()
+    )
+    assert not used_fallback
+    assert aligned_img.size == (112, 112)
+    aligned_arr = np.asarray(aligned_img)
+    for x_r, y_r in ref_pts:
+        assert aligned_arr[int(round(y_r)), int(round(x_r)), 0] > 200
 
 
 def test_embed_folder_validation_errors(tmp_path: Path):
@@ -279,14 +463,15 @@ def test_load_fr_model_uses_weights_only_and_handles_facenet_and_module_prefix(
 
     monkeypatch.setattr(torch, "load", _spy_load)
 
-    # Fake facenet_pytorch.InceptionResnetV1 so test needs no external package
+    # Realistic fake facenet_pytorch.InceptionResnetV1:
+    # Only defines `self.logits` when `classify and num_classes is not None`
+    # (when `pretrained is None`).
     class _FakeInceptionResnetV1(nn.Module):
         def __init__(self, pretrained=None, classify=False, num_classes=None):
             super().__init__()
             assert pretrained is None
-            assert classify is False
             self.fc = nn.Linear(4, 8)
-            if num_classes is not None:
+            if classify and num_classes is not None:
                 self.logits = nn.Linear(8, num_classes)
 
         def forward(self, x):
@@ -296,9 +481,11 @@ def test_load_fr_model_uses_weights_only_and_handles_facenet_and_module_prefix(
     fake_pkg.InceptionResnetV1 = _FakeInceptionResnetV1  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "facenet_pytorch", fake_pkg)
 
-    ref = _FakeInceptionResnetV1(pretrained=None, classify=False, num_classes=8631)
-    # Wrap with "module." prefix to test DataParallel stripping
-    prefixed_sd = {f"module.{k}": v for k, v in ref.state_dict().items()}
+    # Checkpoint trained with classification head (contains logits.weight & logits.bias)
+    ref_with_logits = _FakeInceptionResnetV1(pretrained=None, classify=True, num_classes=8631)
+    assert hasattr(ref_with_logits, "logits")
+    # Wrap with "module." prefix to also test DataParallel stripping
+    prefixed_sd = {f"module.{k}": v for k, v in ref_with_logits.state_dict().items()}
     ckpt = tmp_path / "facenet.pt"
     torch.save({"state_dict": prefixed_sd}, ckpt)
 
@@ -306,7 +493,16 @@ def test_load_fr_model_uses_weights_only_and_handles_facenet_and_module_prefix(
     assert load_kwargs_seen and load_kwargs_seen[-1].get("weights_only") is True
     assert not loaded.training
     assert all(not p.requires_grad for p in loaded.parameters())
-    assert hasattr(loaded, "logits") and loaded.logits.out_features == 8631
+    assert not hasattr(loaded, "logits")
+    assert torch.equal(loaded.fc.weight, ref_with_logits.fc.weight)
+
+    # Any unexpected key other than logits.weight / logits.bias must still fail strict=True
+    bad_sd = dict(prefixed_sd)
+    bad_sd["unexpected.weight"] = torch.zeros(2, 2)
+    bad_ckpt = tmp_path / "facenet_bad.pt"
+    torch.save(bad_sd, bad_ckpt)
+    with pytest.raises(RuntimeError, match="Unexpected key"):
+        fr_models.load_fr_model("facenet", weight_path=str(bad_ckpt), device="cpu")
 
 
 # ── download_fr_weights (mocked network, no real downloads) ───────────────────

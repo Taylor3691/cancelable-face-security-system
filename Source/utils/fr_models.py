@@ -34,6 +34,7 @@ import shutil
 import tempfile
 from typing import Any, Callable
 import urllib.request
+import warnings
 import zipfile
 
 import cv2
@@ -49,6 +50,16 @@ from torchvision import transforms
 FR_NAMES: tuple[str, ...] = ("irse50", "ir152", "facenet", "mobileface")
 
 DEFAULT_WEIGHTS_DIR = os.path.join("models", "pretrained", "fr")
+PREPROCESS_VERSION = "v2_umeyama5pt"
+_CACHE_REQUIRED_KEYS = (
+    "model",
+    "weight_sha256",
+    "preprocess_version",
+    "ids",
+    "stems",
+    "image_sha256s",
+    "emb",
+)
 
 _IMAGE_EXTS = (".jpg", ".jpeg", ".png")
 _BILINEAR = getattr(Image, "Resampling", Image).BILINEAR
@@ -98,7 +109,7 @@ MODEL_SPECS: dict[str, dict[str, Any]] = {
         "std": (128.0 / 255.0, 128.0 / 255.0, 128.0 / 255.0),
         "embedding_dim": 512,
         "alignment": "mtcnn_bbox_crop",
-        "architecture": "facenet_pytorch.InceptionResnetV1(pretrained=None, classify=False, num_classes=8631)",
+        "architecture": "facenet_pytorch.InceptionResnetV1(pretrained=None, classify=False, num_classes=None)",
         "reuses_arcface_loss_weights": False,
     },
     "mobileface": {
@@ -545,12 +556,14 @@ def load_fr_model(
                 "Loading 'facenet' requires 'facenet-pytorch'. "
                 "Install it on Colab with `pip install facenet-pytorch --no-deps`."
             ) from exc
-        if "logits.weight" in state_dict:
-            num_classes = int(state_dict["logits.weight"].shape[0])
-            net = InceptionResnetV1(pretrained=None, classify=False, num_classes=num_classes)
-        else:
-            net = InceptionResnetV1(pretrained=None, classify=False, num_classes=None)
-        net.load_state_dict(state_dict, strict=True)
+        # facenet_pytorch only defines `self.logits` when classify=True or pretrained is not None.
+        # Drop exactly the classification head weights (`logits.weight`, `logits.bias`) and keep strict=True.
+        filtered_state = {
+            k: v for k, v in state_dict.items()
+            if k not in ("logits.weight", "logits.bias")
+        }
+        net = InceptionResnetV1(pretrained=None, classify=False, num_classes=None)
+        net.load_state_dict(filtered_state, strict=True)
 
     net.eval()
     for p in net.parameters():
@@ -580,43 +593,114 @@ def _create_mtcnn_detector(device: str) -> Any:
     return MTCNN(keep_all=False, select_largest=True, device=device)
 
 
+def _umeyama_similarity_2d(src: np.ndarray, dst: np.ndarray) -> np.ndarray | None:
+    """Estimate the least-squares 2D similarity transform mapping ``src -> dst`` (Umeyama, 1991).
+
+    Solves ``min_{s > 0, R in SO(2), t} sum_i ||dst_i - (s * R @ src_i + t)||_2^2``
+    over all landmark correspondences (matching InsightFace's 5-point alignment).
+
+    Args:
+        src: Source 2D coordinates of shape ``(N, 2)`` (typically 5 landmarks).
+        dst: Target 2D coordinates of shape ``(N, 2)``.
+
+    Returns:
+        ``(2, 3)`` float32 affine matrix ``[s * R | t]``, or ``None`` if degenerate.
+    """
+    src_f = np.asarray(src, dtype=np.float64)
+    dst_f = np.asarray(dst, dtype=np.float64)
+    if src_f.shape != dst_f.shape or src_f.ndim != 2 or src_f.shape[1] != 2 or src_f.shape[0] < 2:
+        return None
+    if not (np.all(np.isfinite(src_f)) and np.all(np.isfinite(dst_f))):
+        return None
+
+    n = src_f.shape[0]
+    src_mean = src_f.mean(axis=0)
+    dst_mean = dst_f.mean(axis=0)
+    src_demean = src_f - src_mean
+    dst_demean = dst_f - dst_mean
+
+    var_src = float(np.sum(src_demean ** 2) / n)
+    if var_src < 1e-12:
+        return None
+
+    cov = (dst_demean.T @ src_demean) / n
+    d = np.ones(2, dtype=np.float64)
+    if np.linalg.det(cov) < 0.0:
+        d[1] = -1.0
+
+    u, s_vals, vt = np.linalg.svd(cov)
+    rank = int(np.linalg.matrix_rank(cov))
+    if rank == 0:
+        return None
+    if rank == 1:
+        if np.linalg.det(u) * np.linalg.det(vt) > 0.0:
+            rot = u @ vt
+        else:
+            d_rank1 = d.copy()
+            d_rank1[1] = -1.0
+            rot = u @ np.diag(d_rank1) @ vt
+            d = d_rank1
+    else:
+        rot = u @ np.diag(d) @ vt
+
+    scale = float(np.dot(s_vals, d) / var_src)
+    if not np.isfinite(scale) or scale <= 0.0:
+        return None
+
+    translation = dst_mean - scale * (rot @ src_mean)
+    mat = np.empty((2, 3), dtype=np.float32)
+    mat[:, :2] = (scale * rot).astype(np.float32)
+    mat[:, 2] = translation.astype(np.float32)
+    if not np.all(np.isfinite(mat)):
+        return None
+    return mat
+
+
 def align_face_mtcnn(
     img: Image.Image,
     model: str,
     detector: Any,
+    *,
+    image_path: str | None = None,
 ) -> tuple[Image.Image, bool]:
     """Align and crop a face image using MTCNN, with center-crop fallback.
 
     Applies identical alignment logic to both original and protected images
     (FaceAnonyMixer, Sec. 4 "Face Recognition Models", MTCNN [44]):
     - For 112x112 InsightFace/face.evoLVe models (``irse50``, ``ir152``,
-      ``mobileface``): 5-point similarity transform to canonical ArcFace
-      landmarks (falling back to MTCNN bounding-box crop if landmarks are
-      degenerate).
+      ``mobileface``): least-squares 5-point similarity transform (Umeyama,
+      1991) to canonical ArcFace landmarks (falling back to MTCNN bounding-box
+      crop if landmarks are degenerate).
     - For 160x160 ``facenet``: tight MTCNN bounding-box crop resized to
       160x160 (matching ``facenet-pytorch`` VGGFace2 preprocessing).
-    - When MTCNN detects no face (or fails): square center-crop resized to
+    - When MTCNN genuinely detects no face: square center-crop resized to
       the model's input size, returning ``used_fallback=True``.
+    - Real detector exceptions are NOT swallowed and are re-raised with
+      ``image_path`` context.
 
     Args:
         img: Input RGB ``PIL.Image.Image``.
         model: One of ``FR_NAMES``.
         detector: Object exposing ``detect(img, landmarks=True)`` returning
             ``(boxes, probs, landmarks)`` as in ``facenet_pytorch.MTCNN``.
+        image_path: Optional source image path included in error messages.
 
     Returns:
         Tuple ``(aligned_pil_image, used_fallback)``.
+
+    Raises:
+        RuntimeError: If ``detector.detect`` raises an exception.
     """
     _validate_model_name(model)
     spec = MODEL_SPECS[model]
     h_out, w_out = spec["input_size"]
     rgb_img = img.convert("RGB")
 
-    boxes = landmarks = None
     try:
         boxes, _probs, landmarks = detector.detect(rgb_img, landmarks=True)
-    except Exception:
-        boxes = landmarks = None
+    except Exception as exc:
+        loc = f" for image '{image_path}'" if image_path else ""
+        raise RuntimeError(f"MTCNN detection failed{loc}: {exc}") from exc
 
     if boxes is None or len(boxes) == 0 or boxes[0] is None:
         return _center_crop_resize(rgb_img, (h_out, w_out)), True
@@ -637,10 +721,8 @@ def align_face_mtcnn(
                 if (h_out, w_out) != (112, 112):
                     dst_pts[:, 0] *= w_out / 112.0
                     dst_pts[:, 1] *= h_out / 112.0
-                mat, _ = cv2.estimateAffinePartial2D(
-                    src_pts, dst_pts, method=cv2.LMEDS
-                )
-                if mat is not None and np.all(np.isfinite(mat)):
+                mat = _umeyama_similarity_2d(src_pts, dst_pts)
+                if mat is not None:
                     warped = cv2.warpAffine(
                         np.asarray(rgb_img),
                         mat,
@@ -738,6 +820,26 @@ def _l2_normalize_np(emb: np.ndarray) -> np.ndarray:
     return (emb_f32 / norms).astype(np.float32)
 
 
+def _preprocess_version_tag(model: str) -> str:
+    """Return a deterministic string capturing preprocessing version and model spec."""
+    spec = MODEL_SPECS[model]
+    return (
+        f"{PREPROCESS_VERSION}|size={spec['input_size']}|"
+        f"align={spec['alignment']}|mean={spec['mean']}|std={spec['std']}"
+    )
+
+
+def _resolve_weight_sha256(model: str, weights_dir: str, model_fn: Any) -> str:
+    """Compute SHA-256 of the model weight file if loaded from disk, else ``''``."""
+    if model_fn is not None:
+        return ""
+    try:
+        ckpt_path = _resolve_weight_path(model, weights_dir)
+    except FileNotFoundError:
+        return ""
+    return _sha256_file(ckpt_path)
+
+
 def _save_embedding_cache(
     cache_path: str,
     emb: np.ndarray,
@@ -745,8 +847,12 @@ def _save_embedding_cache(
     stems: list[str],
     model: str,
     fallback_count: int,
+    *,
+    weight_sha256: str,
+    preprocess_version: str,
+    image_sha256s: list[str],
 ) -> None:
-    """Atomically persist an ``EmbeddingSet`` to a ``.npz`` archive without pickling."""
+    """Atomically persist an ``EmbeddingSet`` and its integrity fingerprint to ``.npz``."""
     parent = os.path.dirname(os.path.abspath(cache_path))
     os.makedirs(parent, exist_ok=True)
     fd, tmp_path = tempfile.mkstemp(prefix=".emb_cache_", suffix=".npz", dir=parent)
@@ -759,6 +865,9 @@ def _save_embedding_cache(
                 ids=np.asarray(ids, dtype=str),
                 stems=np.asarray(stems, dtype=str),
                 model=np.asarray(model, dtype=str),
+                weight_sha256=np.asarray(weight_sha256, dtype=str),
+                preprocess_version=np.asarray(preprocess_version, dtype=str),
+                image_sha256s=np.asarray(image_sha256s, dtype=str),
                 fallback_count=np.asarray(int(fallback_count), dtype=np.int64),
             )
         os.replace(tmp_path, cache_path)
@@ -768,23 +877,82 @@ def _save_embedding_cache(
         raise
 
 
-def _load_embedding_cache(cache_path: str, expected_model: str) -> dict[str, Any]:
-    """Load and validate an ``EmbeddingSet`` saved by ``_save_embedding_cache``."""
+def _load_embedding_cache(
+    cache_path: str,
+    *,
+    expected_model: str,
+    expected_weight_sha256: str,
+    expected_preprocess_version: str,
+    expected_ids: list[str],
+    expected_stems: list[str],
+    expected_image_sha256s: list[str],
+) -> dict[str, Any]:
+    """Load an ``EmbeddingSet`` cache and strictly verify its fingerprint.
+
+    Rejects legacy caches missing fingerprint metadata as well as any mismatch
+    in model name, weight file SHA-256, preprocessing version, ``(id, stem)``
+    list, or per-image content SHA-256. Never relies on file ``mtime``.
+    """
     with np.load(cache_path, allow_pickle=False) as data:
-        if "model" in data:
-            cached_model = str(data["model"].item())
-            if cached_model != expected_model:
-                raise ValueError(
-                    f"Cache {cache_path!r} was generated for model {cached_model!r}, "
-                    f"not {expected_model!r}."
-                )
+        missing = [k for k in _CACHE_REQUIRED_KEYS if k not in data]
+        if missing:
+            raise ValueError(
+                f"Cache {cache_path!r} is missing required fingerprint fields {missing} "
+                "(legacy or incomplete cache); delete or regenerate the cache."
+            )
+
+        cached_model = str(data["model"].item())
+        if cached_model != expected_model:
+            raise ValueError(
+                f"Cache {cache_path!r} model mismatch: cached {cached_model!r} != "
+                f"requested {expected_model!r}."
+            )
+
+        cached_weight_sha = str(data["weight_sha256"].item())
+        if cached_weight_sha != expected_weight_sha256:
+            raise ValueError(
+                f"Cache {cache_path!r} weight SHA-256 mismatch: cached "
+                f"{cached_weight_sha!r} != current {expected_weight_sha256!r}."
+            )
+
+        cached_preproc = str(data["preprocess_version"].item())
+        if cached_preproc != expected_preprocess_version:
+            raise ValueError(
+                f"Cache {cache_path!r} preprocessing version mismatch: cached "
+                f"{cached_preproc!r} != current {expected_preprocess_version!r}."
+            )
+
         emb = np.asarray(data["emb"], dtype=np.float32)
         ids = [str(x) for x in data["ids"].tolist()]
         stems = [str(x) for x in data["stems"].tolist()]
+        cached_hashes = [str(x) for x in data["image_sha256s"].tolist()]
         fallback_count = int(data["fallback_count"].item()) if "fallback_count" in data else 0
 
-    if emb.ndim != 2 or emb.shape[0] != len(ids) or len(ids) != len(stems):
+    if (
+        emb.ndim != 2
+        or emb.shape[0] != len(ids)
+        or len(ids) != len(stems)
+        or len(ids) != len(cached_hashes)
+    ):
         raise ValueError(f"Corrupted embedding cache {cache_path!r}: mismatched lengths.")
+
+    cached_pairs = list(zip(ids, stems))
+    expected_pairs = list(zip(expected_ids, expected_stems))
+    if cached_pairs != expected_pairs:
+        raise ValueError(
+            f"Cache {cache_path!r} (id, stem) list mismatch: cached {len(cached_pairs)} "
+            f"entries != current {len(expected_pairs)} entries."
+        )
+
+    if cached_hashes != expected_image_sha256s:
+        for (id_name, stem), c_h, e_h in zip(expected_pairs, cached_hashes, expected_image_sha256s):
+            if c_h != e_h:
+                raise ValueError(
+                    f"Cache {cache_path!r} image content hash mismatch at "
+                    f"({id_name!r}, {stem!r}): cached {c_h[:12]}... != current {e_h[:12]}...."
+                )
+        raise ValueError(f"Cache {cache_path!r} image content hash mismatch.")
+
     return {
         "emb": emb,
         "ids": ids,
@@ -956,10 +1124,28 @@ def embed_folder(
     if batch_size <= 0:
         raise ValueError(f"batch_size must be positive, got {batch_size}.")
 
-    if cache is not None and os.path.isfile(cache):
-        return _load_embedding_cache(cache, expected_model=model)
-
     entries = _scan_identity_folder(root)
+    ids = [id_name for id_name, _stem, _fpath in entries]
+    stems = [stem for _id_name, stem, _fpath in entries]
+    image_sha256s: list[str] | None = None
+    weight_sha256: str | None = None
+    preproc_tag: str | None = None
+
+    if cache is not None:
+        image_sha256s = [_sha256_file(fpath) for _id_name, _stem, fpath in entries]
+        weight_sha256 = _resolve_weight_sha256(model, weights_dir, model_fn)
+        preproc_tag = _preprocess_version_tag(model)
+        if os.path.isfile(cache):
+            return _load_embedding_cache(
+                cache,
+                expected_model=model,
+                expected_weight_sha256=weight_sha256,
+                expected_preprocess_version=preproc_tag,
+                expected_ids=ids,
+                expected_stems=stems,
+                expected_image_sha256s=image_sha256s,
+            )
+
     target_device = device or ("cuda" if torch.cuda.is_available() else "cpu")
 
     fr_model = model_fn if model_fn is not None else load_fr_model(
@@ -967,21 +1153,27 @@ def embed_folder(
     )
     mtcnn = detector if detector is not None else _create_mtcnn_detector(target_device)
 
-    ids: list[str] = []
-    stems: list[str] = []
     tensors: list[torch.Tensor] = []
     fallback_count = 0
 
-    for id_name, stem, fpath in entries:
+    for _id_name, _stem, fpath in entries:
         with Image.open(fpath) as raw_img:
-            aligned, used_fallback = align_face_mtcnn(raw_img, model=model, detector=mtcnn)
+            aligned, used_fallback = align_face_mtcnn(
+                raw_img, model=model, detector=mtcnn, image_path=fpath
+            )
         if used_fallback:
             fallback_count += 1
         tensors.append(preprocess_face(aligned, model=model))
-        ids.append(id_name)
-        stems.append(stem)
 
-    if fallback_count > 0:
+    if fallback_count == len(entries):
+        msg = (
+            f"[fr_models:{model}] WARNING: 100% ({fallback_count}/{len(entries)}) "
+            f"of images under '{root}' fell back to center crop because MTCNN "
+            "detected no faces. Check image quality or MTCNN configuration."
+        )
+        warnings.warn(msg, UserWarning, stacklevel=2)
+        print(msg)
+    elif fallback_count > 0:
         print(
             f"[fr_models:{model}] MTCNN failed to detect a face in "
             f"{fallback_count}/{len(entries)} images under '{root}'; "
@@ -1000,6 +1192,7 @@ def embed_folder(
     emb = _l2_normalize_np(np.concatenate(emb_chunks, axis=0))
 
     if cache is not None:
+        assert image_sha256s is not None and weight_sha256 is not None and preproc_tag is not None
         _save_embedding_cache(
             cache,
             emb=emb,
@@ -1007,6 +1200,9 @@ def embed_folder(
             stems=stems,
             model=model,
             fallback_count=fallback_count,
+            weight_sha256=weight_sha256,
+            preprocess_version=preproc_tag,
+            image_sha256s=image_sha256s,
         )
 
     return {
