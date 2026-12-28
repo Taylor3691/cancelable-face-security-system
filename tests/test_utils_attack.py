@@ -91,6 +91,8 @@ def _setup_protected_and_pool(
     nested_data: bool = True,
     map_ext: str = ".jpg",
     use_backslash: bool = False,
+    write_args_json: bool = True,
+    args_fake_nn_map: str | None = None,
 ) -> tuple[Path, Path, dict[str, torch.Tensor]]:
     """Create a synthetic protected dir, fake pool with W+ codes, and key_map."""
     prot_root = tmp_path / "exp_prot"
@@ -123,6 +125,17 @@ def _setup_protected_and_pool(
 
     key_map_path = pool_dir / "random_nn_map_celebahq-subset-inv0_per_identity_seed42.json"
     key_map_path.write_text(json.dumps(key_map_dict, indent=2), encoding="utf-8")
+
+    if write_args_json:
+        recorded_map = (
+            args_fake_nn_map
+            if args_fake_nn_map is not None
+            else str(key_map_path)
+        )
+        (prot_root / "args.json").write_text(
+            json.dumps({"fake_nn_map": recorded_map}, indent=2),
+            encoding="utf-8",
+        )
     return prot_root, key_map_path, key_latents
 
 
@@ -211,6 +224,11 @@ def test_latent_replacement_splices_correctly_and_outputs_embed_layout(
 
     recon_dir = Path(recon_dir_str)
     assert recon_dir.is_dir()
+    assert recon_dir.name == "reconstructed"
+    tag_dir = recon_dir.parent
+    assert tag_dir.parent == out_dir / "latent_replacement"
+    assert "celebahq-subset-inv0" in tag_dir.name
+    assert "steps0" in tag_dir.name
 
     # Returned dir must ONLY contain <id>/<stem>.jpg (directly consumable by embed_folder)
     subdirs = sorted(p.name for p in recon_dir.iterdir() if p.is_dir())
@@ -222,9 +240,8 @@ def test_latent_replacement_splices_correctly_and_outputs_embed_layout(
         ("id01", "0002", "hash_a"),
         ("id02", "0003", "hash_b"),
     ]
-    inv_dirs = list((out_dir / "inv_latents").iterdir())
-    assert len(inv_dirs) == 1
-    inv_cache_dir = inv_dirs[0]
+    inv_cache_dir = tag_dir / "inv_latents"
+    assert inv_cache_dir.is_dir()
 
     for idx, (id_name, stem, fake_hash) in enumerate(expected_files):
         out_img = recon_dir / id_name / f"{stem}.jpg"
@@ -247,16 +264,23 @@ def test_latent_replacement_splices_correctly_and_outputs_embed_layout(
         assert torch.allclose(passed[:, 3:8, :], z_f[:, 3:8, :])
         assert torch.allclose(passed[:, 8:, :], cached_z[:, 8:, :])
 
-    # Metadata file written cleanly in out_dir (outside recon_dir)
-    meta = json.loads((out_dir / "meta.json").read_text(encoding="utf-8"))
+    # Metadata file written cleanly in tag_dir (outside recon_dir)
+    meta = json.loads((tag_dir / "meta.json").read_text(encoding="utf-8"))
     assert meta["num_images"] == 3
     assert meta["layers_replaced"] == [3, 7]
     assert meta["num_steps"] == 0
+    assert meta["tag"] == tag_dir.name
 
 
-def test_latent_replacement_pti_steps_and_cache_isolation(tmp_path, monkeypatch):
+def test_latent_replacement_pti_steps_key_map_isolation_and_no_leftovers(
+    tmp_path, monkeypatch
+):
     prot_root, key_map_path, _ = _setup_protected_and_pool(
-        tmp_path, nested_data=False, map_ext=".png", use_backslash=True
+        tmp_path,
+        nested_data=False,
+        map_ext=".png",
+        use_backslash=True,
+        write_args_json=False,
     )
     fake_e4e = _FakeE4E()
     fake_g = _FakeGenerator()
@@ -267,45 +291,130 @@ def test_latent_replacement_pti_steps_and_cache_isolation(tmp_path, monkeypatch)
     monkeypatch.setattr(attack, "_load_lpips", lambda _dev: fake_lpips)
 
     out_dir = tmp_path / "attack_pti"
-    recon_dir = latent_replacement(
-        variant="vggface2-subset-inv2",
-        protected_dir=str(prot_root),
-        key_map=str(key_map_path),
-        num_steps=2,
-        out_dir=str(out_dir),
-    )
+    with pytest.warns(UserWarning, match="No args.json found"):
+        recon_dir_steps2 = latent_replacement(
+            variant="vggface2-subset-inv2",
+            protected_dir=str(prot_root),
+            key_map=str(key_map_path),
+            num_steps=2,
+            out_dir=str(out_dir),
+        )
 
-    assert Path(recon_dir).is_dir()
+    assert Path(recon_dir_steps2).is_dir()
     # 3 images * 2 PTI steps = 6 LPIPS calls; 3*(2+1) = 9 synthesis calls
     assert fake_lpips.calls == 6
     assert len(fake_g.recorded_latents) == 9
 
-    # Running again with the same (variant, num_steps) reuses cached latents (no e4e/LPIPS calls)
+    # Plant a stray file in reconstructed/ and re-run same tag:
+    # cached latents must be reused AND stray file must be cleaned.
+    stray = Path(recon_dir_steps2) / "stale_id" / "stale.jpg"
+    _write_rgb_jpg(stray, (1, 2, 3))
     e4e_calls_before = fake_e4e.calls
     lpips_calls_before = fake_lpips.calls
-    latent_replacement(
-        variant="vggface2-subset-inv2",
-        protected_dir=str(prot_root),
-        key_map=str(key_map_path),
-        num_steps=2,
-        out_dir=str(out_dir),
-    )
+    with pytest.warns(UserWarning, match="No args.json found"):
+        recon_dir_same = latent_replacement(
+            variant="vggface2-subset-inv2",
+            protected_dir=str(prot_root),
+            key_map=str(key_map_path),
+            num_steps=2,
+            out_dir=str(out_dir),
+        )
+    assert recon_dir_same == recon_dir_steps2
+    assert not stray.exists()
     assert fake_e4e.calls == e4e_calls_before
     assert fake_lpips.calls == lpips_calls_before
 
-    # Changing num_steps must NOT reuse the previous cache directory (trap B2)
-    latent_replacement(
-        variant="vggface2-subset-inv2",
-        protected_dir=str(prot_root),
+    # Changing num_steps produces a distinct tag directory
+    with pytest.warns(UserWarning, match="No args.json found"):
+        recon_dir_steps0 = latent_replacement(
+            variant="vggface2-subset-inv2",
+            protected_dir=str(prot_root),
+            key_map=str(key_map_path),
+            num_steps=0,
+            out_dir=str(out_dir),
+        )
+    assert recon_dir_steps0 != recon_dir_steps2
+    assert fake_e4e.calls == e4e_calls_before + 3
+    assert Path(recon_dir_steps2).is_dir() and Path(recon_dir_steps0).is_dir()
+
+    # Changing key_map content produces another distinct tag directory
+    alt_map = json.loads(key_map_path.read_text(encoding="utf-8"))
+    for k in list(alt_map.keys()):
+        alt_map[k] = "hash_b\\image.jpg" if "hash_a" in alt_map[k] else "hash_a\\image.jpg"
+    alt_key_map_path = key_map_path.parent / "random_nn_map_vggface2-subset-inv2_per_identity_seed43.json"
+    alt_key_map_path.write_text(json.dumps(alt_map, indent=2), encoding="utf-8")
+
+    with pytest.warns(UserWarning, match="No args.json found"):
+        recon_dir_alt_key = latent_replacement(
+            variant="vggface2-subset-inv2",
+            protected_dir=str(prot_root),
+            key_map=str(alt_key_map_path),
+            num_steps=0,
+            out_dir=str(out_dir),
+        )
+    assert recon_dir_alt_key not in (recon_dir_steps0, recon_dir_steps2)
+
+    tag_dirs = sorted(p.name for p in (out_dir / "latent_replacement").iterdir())
+    assert len(tag_dirs) == 3
+    assert any("steps2" in name for name in tag_dirs)
+    assert sum("steps0" in name for name in tag_dirs) == 2
+
+
+def test_latent_replacement_key_mismatch_blocked_and_relocated_path_allowed(
+    tmp_path, monkeypatch
+):
+    # args.json records a different root path (e.g. Colab Drive) with the same filename
+    prot_root, key_map_path, _ = _setup_protected_and_pool(
+        tmp_path,
+        nested_data=True,
+        write_args_json=True,
+        args_fake_nn_map="/content/drive/MyDrive/fake_pool/random_nn_map_celebahq-subset-inv0_per_identity_seed42.json",
+    )
+
+    # Wrong key_map filename must fail BEFORE loading any models, both for exp_dir and exp_dir/data
+    wrong_key_map = key_map_path.parent / "random_nn_map_celebahq-subset-inv0_per_identity_seed43.json"
+    wrong_key_map.write_text(key_map_path.read_text(encoding="utf-8"), encoding="utf-8")
+
+    monkeypatch.setattr(
+        attack, "_load_stylegan2", lambda _dev: pytest.fail("Must raise before loading G")
+    )
+    monkeypatch.setattr(
+        attack, "_load_e4e", lambda _dev: pytest.fail("Must raise before loading e4e")
+    )
+
+    with pytest.raises(ValueError, match="Key map mismatch"):
+        latent_replacement(
+            variant="celebahq-subset-inv0",
+            protected_dir=str(prot_root),
+            key_map=str(wrong_key_map),
+            num_steps=0,
+            out_dir=str(tmp_path / "out_wrong_1"),
+        )
+
+    # Also catches mismatch when caller passes <exp>/data directly
+    with pytest.raises(ValueError, match="Key map mismatch"):
+        latent_replacement(
+            variant="celebahq-subset-inv0",
+            protected_dir=str(prot_root / "data"),
+            key_map=str(wrong_key_map),
+            num_steps=0,
+            out_dir=str(tmp_path / "out_wrong_2"),
+        )
+
+    # Same filename at a relocated root path must succeed without warnings
+    fake_e4e = _FakeE4E()
+    fake_g = _FakeGenerator()
+    monkeypatch.setattr(attack, "_load_e4e", lambda _dev: fake_e4e)
+    monkeypatch.setattr(attack, "_load_stylegan2", lambda _dev: fake_g)
+
+    recon_dir = latent_replacement(
+        variant="celebahq-subset-inv0",
+        protected_dir=str(prot_root / "data"),
         key_map=str(key_map_path),
         num_steps=0,
-        out_dir=str(out_dir),
+        out_dir=str(tmp_path / "out_relocated"),
     )
-    assert fake_e4e.calls == e4e_calls_before + 3
-    cache_subdirs = sorted(p.name for p in (out_dir / "inv_latents").iterdir())
-    assert len(cache_subdirs) == 2
-    assert any("steps0" in name for name in cache_subdirs)
-    assert any("steps2" in name for name in cache_subdirs)
+    assert Path(recon_dir).is_dir()
 
 
 def test_latent_replacement_errors_on_missing_key_or_bad_args(tmp_path, monkeypatch):
@@ -489,6 +598,10 @@ def test_train_mapper_strict_identity_disjointness_per_fold(tmp_path, monkeypatc
     # Returned directory has pure <dir>/<id>/<stem>.jpg layout for embed_folder
     recon_dir = Path(recon_dir_str)
     assert recon_dir.is_dir()
+    assert recon_dir.name == "reconstructed"
+    tag_dir = recon_dir.parent
+    assert tag_dir.parent == out_dir / "mapper"
+
     subdirs = sorted(p.name for p in recon_dir.iterdir() if p.is_dir())
     assert subdirs == [f"person_{i:02d}" for i in range(6)]
     assert not [p for p in recon_dir.iterdir() if p.is_file()]
@@ -500,14 +613,19 @@ def test_train_mapper_strict_identity_disjointness_per_fold(tmp_path, monkeypatc
             assert im.mode == "RGB"
             assert im.size == (32, 32)
 
-    # Metadata JSON saved cleanly in out_dir (outside recon_dir)
-    meta = json.loads((out_dir / "folds.json").read_text(encoding="utf-8"))
+    # Metadata JSON saved cleanly in tag_dir (outside recon_dir) with epochs, num_steps, val_l1_loss
+    meta = json.loads((tag_dir / "folds.json").read_text(encoding="utf-8"))
     assert meta["folds"] == 3
     assert meta["num_identities"] == 6
     assert meta["num_images"] == 12
+    assert meta["tag"] == tag_dir.name
     assert len(meta["fold_identities"]) == 3
     assert len(meta["fold_summaries"]) == 3
     for rec in meta["fold_summaries"]:
+        assert rec["epochs"] == 1
+        # 8 train images per fold / batch_size 2 = 4 steps * 1 epoch
+        assert rec["num_steps"] == 4
+        assert np.isfinite(rec["val_l1_loss"]) and rec["val_l1_loss"] >= 0.0
         assert np.isfinite(rec["final_g_loss"])
         assert np.isfinite(rec["final_d_loss"])
         assert np.isfinite(rec["final_l1_loss"])
@@ -532,9 +650,35 @@ def test_train_mapper_direct_layout_checkpoints_and_errors(tmp_path):
         ndf=8,
         save_checkpoints=True,
     )
-    assert Path(recon_dir_str).is_dir()
-    assert (out_dir / "checkpoints" / "fold_0_generator.pt").is_file()
-    assert (out_dir / "checkpoints" / "fold_1_generator.pt").is_file()
+    recon_dir = Path(recon_dir_str)
+    tag_dir = recon_dir.parent
+    assert recon_dir.is_dir()
+    assert (tag_dir / "checkpoints" / "fold_0_generator.pt").is_file()
+    assert (tag_dir / "checkpoints" / "fold_1_generator.pt").is_file()
+    assert (tag_dir / "folds.json").is_file()
+
+    # Different hp (epochs=2) must write to a separate tag directory under mapper/
+    recon_dir_ep2 = Path(
+        train_mapper(
+            protected_dir=str(prot_root),
+            original_root=str(orig_root),
+            out_dir=str(out_dir),
+            folds=2,
+            seed=7,
+            epochs=2,
+            batch_size=1,
+            image_size=32,
+            ngf=8,
+            ndf=8,
+        )
+    )
+    assert recon_dir_ep2 != recon_dir
+    assert recon_dir.is_dir() and recon_dir_ep2.is_dir()
+    meta_ep2 = json.loads((recon_dir_ep2.parent / "folds.json").read_text(encoding="utf-8"))
+    for rec in meta_ep2["fold_summaries"]:
+        assert rec["epochs"] == 2
+        assert rec["num_steps"] == 4  # 2 train imgs * 2 epochs with batch_size=1
+        assert np.isfinite(rec["val_l1_loss"])
 
     # Unknown hyperparameter must fail loudly
     with pytest.raises(TypeError, match="Unexpected hyperparameter"):
@@ -572,3 +716,58 @@ def test_train_mapper_direct_layout_checkpoints_and_errors(tmp_path):
             ngf=8,
             ndf=8,
         )
+
+
+def test_shared_out_dir_does_not_overwrite_between_attacks(tmp_path, monkeypatch):
+    prot_root, key_map_path, _ = _setup_protected_and_pool(
+        tmp_path, nested_data=True, write_args_json=True
+    )
+    # Build matching original_root for the exact same (id, stem) pairs
+    orig_root = tmp_path / "orig_aligned"
+    for id_name, stem, color in [
+        ("id01", "0001", (10, 200, 30)),
+        ("id01", "0002", (20, 190, 40)),
+        ("id02", "0003", (220, 100, 10)),
+    ]:
+        _write_rgb_jpg(orig_root / "train" / id_name / f"{stem}.jpg", color, size=32)
+
+    fake_e4e = _FakeE4E()
+    fake_g = _FakeGenerator()
+    monkeypatch.setattr(attack, "_load_e4e", lambda _dev: fake_e4e)
+    monkeypatch.setattr(attack, "_load_stylegan2", lambda _dev: fake_g)
+
+    shared_out = tmp_path / "shared_attack_out"
+    lr_recon = Path(
+        latent_replacement(
+            variant="celebahq-subset-inv0",
+            protected_dir=str(prot_root),
+            key_map=str(key_map_path),
+            num_steps=0,
+            out_dir=str(shared_out),
+        )
+    )
+    mapper_recon = Path(
+        train_mapper(
+            protected_dir=str(prot_root),
+            original_root=str(orig_root),
+            out_dir=str(shared_out),
+            folds=2,
+            seed=42,
+            epochs=1,
+            batch_size=1,
+            image_size=32,
+            ngf=8,
+            ndf=8,
+        )
+    )
+
+    assert lr_recon != mapper_recon
+    assert lr_recon.parent.parent == shared_out / "latent_replacement"
+    assert mapper_recon.parent.parent == shared_out / "mapper"
+    assert (lr_recon.parent / "meta.json").is_file()
+    assert (mapper_recon.parent / "folds.json").is_file()
+
+    # Both reconstructed directories remain intact with all 3 images
+    for recon_dir in (lr_recon, mapper_recon):
+        for rel in ("id01/0001.jpg", "id01/0002.jpg", "id02/0003.jpg"):
+            assert (recon_dir / rel).is_file()

@@ -30,7 +30,9 @@ import os.path as osp
 from pathlib import Path
 import random
 import re
+import shutil
 from typing import Any
+import warnings
 
 import numpy as np
 from PIL import Image
@@ -103,10 +105,62 @@ def _normalize_key_path(key: str) -> str:
     return key.replace("\\", "/").strip("/")
 
 
+def _basename_any_sep(path_str: str) -> str:
+    """Return filename basename independent of POSIX/Windows path separators."""
+    return path_str.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+
+
+def _verify_key_map_matches_protected(protected_dir: str, key_map: str) -> None:
+    """Cross-check ``key_map`` against ``args.json`` of ``protected_dir``.
+
+    Checks ``<protected_dir>/args.json`` (and ``<protected_dir>/../args.json``
+    when ``protected_dir`` ends with ``data``). If ``fake_nn_map`` is present,
+    compares filenames so relocating the dataset/pool root does not break the
+    check; raises ``ValueError`` on mismatch. Emits a ``UserWarning`` if
+    ``args.json`` (or ``fake_nn_map`` inside it) is absent.
+    """
+    prot_path = Path(protected_dir)
+    args_path = prot_path / "args.json"
+    if not args_path.is_file() and prot_path.name == "data":
+        parent_args = prot_path.parent / "args.json"
+        if parent_args.is_file():
+            args_path = parent_args
+
+    if not args_path.is_file():
+        warnings.warn(
+            f"No args.json found for protected_dir '{protected_dir}'; "
+            f"cannot verify that key_map matches the protection key.",
+            UserWarning,
+            stacklevel=3,
+        )
+        return
+
+    with open(args_path, "r", encoding="utf-8") as f:
+        args_data = json.load(f)
+
+    expected_map = args_data.get("fake_nn_map") if isinstance(args_data, dict) else None
+    if not expected_map:
+        warnings.warn(
+            f"'{args_path}' does not contain 'fake_nn_map'; "
+            f"cannot verify that key_map matches the protection key.",
+            UserWarning,
+            stacklevel=3,
+        )
+        return
+
+    expected_name = _basename_any_sep(str(expected_map))
+    provided_name = _basename_any_sep(str(key_map))
+    if expected_name != provided_name:
+        raise ValueError(
+            f"Key map mismatch: '{args_path}' recorded fake_nn_map "
+            f"'{expected_name}', but got key_map '{provided_name}'."
+        )
+
+
 def _build_key_lookup(
     key_map_path: str,
-) -> tuple[Path, dict[str, str], dict[tuple[str, str], str], dict[str, str]]:
-    """Load ``key_map`` JSON and build lookup tables for resolving fake keys.
+) -> tuple[Path, dict[str, str], dict[tuple[str, str], str], dict[str, str], str]:
+    """Load ``key_map`` JSON and build lookup tables plus a content hash.
 
     Per trap B1, the fake pool root is always ``dirname(key_map_path)``.
     """
@@ -138,7 +192,9 @@ def _build_key_lookup(
             basename_map[parts[0]] = norm_v
             basename_map[Path(parts[0]).stem] = norm_v
 
-    return fake_pool_root, exact_map, id_stem_map, basename_map
+    canonical = json.dumps(exact_map, sort_keys=True, separators=(",", ":"))
+    content_hash = hashlib.sha1(canonical.encode("utf-8")).hexdigest()[:8]
+    return fake_pool_root, exact_map, id_stem_map, basename_map, content_hash
 
 
 def _resolve_key_latent_path(
@@ -403,14 +459,16 @@ def latent_replacement(
             (``dirname(key_map)`` is used as the fake pool root, trap B1).
         num_steps: Number of PTI refinement steps per image (``0`` = e4e only,
             ``150`` = ``invert.py`` default).
-        out_dir: Output root directory. Reconstructed images are written to
-            ``<out_dir>/reconstructed/<id>/<stem>.jpg``, cached inverted
-            latents to ``<out_dir>/inv_latents/``, and metadata to
-            ``<out_dir>/meta.json``.
+        out_dir: Output root directory. Outputs are isolated under
+            ``<out_dir>/latent_replacement/<tag>/``, where ``<tag>`` encodes
+            ``variant``, ``num_steps``, a hash of ``protected_dir``, and a
+            hash of the ``key_map`` contents. Reconstructed images are written
+            to ``<tag>/reconstructed/<id>/<stem>.jpg``, cached inverted latents
+            to ``<tag>/inv_latents/``, and metadata to ``<tag>/meta.json``.
 
     Returns:
-        Path to ``<out_dir>/reconstructed`` containing ``<id>/<stem>.jpg``
-        files ready for ``utils.fr_models.embed_folder``.
+        Path to ``<out_dir>/latent_replacement/<tag>/reconstructed`` containing
+        ``<id>/<stem>.jpg`` files ready for ``utils.fr_models.embed_folder``.
     """
     if not variant or not isinstance(variant, str):
         raise ValueError("variant must be a non-empty string.")
@@ -422,7 +480,15 @@ def latent_replacement(
     if not entries:
         raise ValueError(f"No protected images found under: {prot_root}")
 
-    fake_pool_root, exact_map, id_stem_map, basename_map = _build_key_lookup(key_map)
+    _verify_key_map_matches_protected(protected_dir, key_map)
+
+    (
+        fake_pool_root,
+        exact_map,
+        id_stem_map,
+        basename_map,
+        key_map_hash,
+    ) = _build_key_lookup(key_map)
 
     # Validate all key_map entries and fake latent files up front before loading models.
     resolved_items: list[tuple[str, str, Path, Path]] = []
@@ -432,16 +498,20 @@ def latent_replacement(
         )
         resolved_items.append((id_name, stem, img_path, key_latent_path))
 
-    out_root = Path(out_dir)
-    recon_root = out_root / "reconstructed"
-    recon_root.mkdir(parents=True, exist_ok=True)
-
-    # Isolate inverted latent cache by variant, num_steps, and protected_dir (trap B2).
+    # Isolate run outputs by variant, num_steps, protected_dir, and key_map content (B1, B2).
     safe_variant = re.sub(r"[^A-Za-z0-9._-]+", "_", variant).strip("_") or "variant"
     prot_hash = hashlib.sha1(
         str(prot_root.resolve()).encode("utf-8")
     ).hexdigest()[:8]
-    inv_cache_root = out_root / "inv_latents" / f"{safe_variant}_steps{num_steps}_{prot_hash}"
+    run_tag = f"{safe_variant}_steps{num_steps}_{prot_hash}_{key_map_hash}"
+
+    run_root = Path(out_dir) / "latent_replacement" / run_tag
+    recon_root = run_root / "reconstructed"
+    if recon_root.exists():
+        shutil.rmtree(recon_root)
+    recon_root.mkdir(parents=True, exist_ok=True)
+
+    inv_cache_root = run_root / "inv_latents"
     inv_cache_root.mkdir(parents=True, exist_ok=True)
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -515,17 +585,19 @@ def latent_replacement(
 
     meta = {
         "attack": "latent_replacement",
+        "tag": run_tag,
         "variant": variant,
         "protected_dir": str(protected_dir),
         "protected_image_root": str(prot_root),
         "key_map": str(key_map),
+        "key_map_hash": key_map_hash,
         "num_steps": num_steps,
         "reconstructed_dir": str(recon_root),
         "inv_cache_dir": str(inv_cache_root),
         "num_images": generated_count,
         "layers_replaced": [IDENTITY_LAYER_START, IDENTITY_LAYER_END - 1],
     }
-    with open(out_root / "meta.json", "w", encoding="utf-8") as f:
+    with open(run_root / "meta.json", "w", encoding="utf-8") as f:
         json.dump(meta, f, indent=2)
 
     return str(recon_root)
@@ -880,6 +952,7 @@ def _train_and_predict_fold(
     last_g_loss = 0.0
     last_d_loss = 0.0
     last_l1_loss = 0.0
+    total_steps = 0
 
     gen.train()
     disc.train()
@@ -916,6 +989,7 @@ def _train_and_predict_fold(
             epoch_d += float(loss_d.item())
             epoch_l1 += float(loss_g_l1.item())
             n_batches += 1
+            total_steps += 1
 
         if n_batches > 0:
             last_g_loss = epoch_g / n_batches
@@ -926,13 +1000,21 @@ def _train_and_predict_fold(
         ckpt_dir.mkdir(parents=True, exist_ok=True)
         torch.save(gen.state_dict(), ckpt_dir / f"fold_{fold_idx}_generator.pt")
 
-    # Out-of-fold inference on held-out identities ONLY
+    # Out-of-fold inference and held-out L1 evaluation on unseen identities ONLY
     gen.eval()
     written = 0
+    val_l1_sum = 0.0
+    val_count = 0
     with torch.no_grad():
-        for prot_b, _, id_names, stems in val_loader:
-            preds = gen(prot_b.to(device)).cpu()
-            for pred_t, id_name, stem in zip(preds, id_names, stems):
+        for prot_b, orig_b, id_names, stems in val_loader:
+            preds = gen(prot_b.to(device))
+            orig_dev = orig_b.to(device)
+            per_sample_l1 = (preds - orig_dev).abs().mean(dim=(1, 2, 3))
+            val_l1_sum += float(per_sample_l1.sum().item())
+            val_count += int(per_sample_l1.shape[0])
+
+            preds_cpu = preds.cpu()
+            for pred_t, id_name, stem in zip(preds_cpu, id_names, stems):
                 id_out_dir = recon_root / id_name
                 id_out_dir.mkdir(parents=True, exist_ok=True)
                 _tensor_to_pil(pred_t, adaptive=False).save(
@@ -940,14 +1022,19 @@ def _train_and_predict_fold(
                 )
                 written += 1
 
+    val_l1_loss = (val_l1_sum / val_count) if val_count > 0 else float("nan")
+
     return {
         "fold": fold_idx,
+        "epochs": epochs,
+        "num_steps": total_steps,
         "num_train_images": len(train_pairs),
         "num_val_images": len(val_pairs),
         "written_images": written,
         "final_g_loss": last_g_loss,
         "final_d_loss": last_d_loss,
         "final_l1_loss": last_l1_loss,
+        "val_l1_loss": val_l1_loss,
     }
 
 
@@ -971,6 +1058,14 @@ def train_mapper(
     held-out identities so no image is ever reconstructed by a model that saw
     that person during training.
 
+    Note:
+        The default ``epochs=20`` (along with the other pix2pix defaults below)
+        is a team assumption because the paper does not report mapper training
+        hyperparameters. An under-trained mapper produces artificially high PSR
+        (overstating non-invertibility); inspect ``epochs``, ``num_steps``, and
+        held-out ``val_l1_loss`` in ``folds.json`` to verify convergence before
+        interpreting PSR.
+
     Args:
         protected_dir: Directory containing protected images, either an
             experiment directory (``experiments/<hash>`` with ``data/<id>/``)
@@ -978,21 +1073,26 @@ def train_mapper(
         original_root: Directory containing aligned original images, either a
             dataset root with ``train/<id>/<stem>.jpg`` or a direct
             ``<dir>/<id>/<stem>.jpg`` folder.
-        out_dir: Output root directory. Out-of-fold reconstructed images are
-            written to ``<out_dir>/reconstructed/<id>/<stem>.jpg``, and fold
-            assignments + training summaries to ``<out_dir>/folds.json``.
+        out_dir: Output root directory. Outputs are isolated under
+            ``<out_dir>/mapper/<tag>/``, where ``<tag>`` hashes
+            ``protected_dir``, ``original_root``, ``folds``, ``seed``, and
+            ``hp``. Out-of-fold reconstructed images are written to
+            ``<tag>/reconstructed/<id>/<stem>.jpg``, fold assignments and
+            per-fold metrics (including ``epochs``, ``num_steps``, and held-out
+            ``val_l1_loss``) to ``<tag>/folds.json``, and optional checkpoints
+            to ``<tag>/checkpoints/``.
         folds: Number of identity-disjoint folds (default: ``5``).
         seed: Random seed for fold splitting, weight initialization, and batch
             shuffling (default: ``42``).
         **hp: Optional pix2pix hyperparameters overriding defaults:
-            ``epochs`` (20), ``batch_size`` (8), ``lr`` (2e-4), ``beta1`` (0.5),
-            ``lambda_l1`` (100.0), ``image_size`` (256, power of 2 >= 32),
-            ``ngf`` (64), ``ndf`` (64), ``num_workers`` (0),
+            ``epochs`` (20, team assumption), ``batch_size`` (8), ``lr`` (2e-4),
+            ``beta1`` (0.5), ``lambda_l1`` (100.0), ``image_size`` (256, power
+            of 2 >= 32), ``ngf`` (64), ``ndf`` (64), ``num_workers`` (0),
             ``save_checkpoints`` (False).
 
     Returns:
-        Path to ``<out_dir>/reconstructed`` containing ``<id>/<stem>.jpg``
-        files ready for ``utils.fr_models.embed_folder``.
+        Path to ``<out_dir>/mapper/<tag>/reconstructed`` containing
+        ``<id>/<stem>.jpg`` files ready for ``utils.fr_models.embed_folder``.
     """
     unknown_keys = set(hp.keys()) - set(_DEFAULT_MAPPER_HP.keys())
     if unknown_keys:
@@ -1036,10 +1136,26 @@ def train_mapper(
     set_seed(seed)
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
-    out_root = Path(out_dir)
-    recon_root = out_root / "reconstructed"
+    tag_payload = json.dumps(
+        {
+            "protected_root": str(prot_root.resolve()),
+            "original_root": str(orig_root.resolve()),
+            "folds": folds,
+            "seed": seed,
+            "hp": cfg,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    tag_hash = hashlib.sha1(tag_payload.encode("utf-8")).hexdigest()[:12]
+    run_tag = f"f{folds}_s{seed}_{tag_hash}"
+
+    run_root = Path(out_dir) / "mapper" / run_tag
+    recon_root = run_root / "reconstructed"
+    if recon_root.exists():
+        shutil.rmtree(recon_root)
     recon_root.mkdir(parents=True, exist_ok=True)
-    ckpt_dir = (out_root / "checkpoints") if cfg["save_checkpoints"] else None
+    ckpt_dir = (run_root / "checkpoints") if cfg["save_checkpoints"] else None
 
     fold_records: list[dict[str, Any]] = []
     total_written = 0
@@ -1078,6 +1194,7 @@ def train_mapper(
 
     folds_meta = {
         "attack": "train_mapper",
+        "tag": run_tag,
         "protected_dir": str(protected_dir),
         "original_root": str(original_root),
         "reconstructed_dir": str(recon_root),
@@ -1089,7 +1206,7 @@ def train_mapper(
         "fold_identities": fold_splits,
         "fold_summaries": fold_records,
     }
-    with open(out_root / "folds.json", "w", encoding="utf-8") as f:
+    with open(run_root / "folds.json", "w", encoding="utf-8") as f:
         json.dump(folds_meta, f, indent=2)
 
     return str(recon_root)
