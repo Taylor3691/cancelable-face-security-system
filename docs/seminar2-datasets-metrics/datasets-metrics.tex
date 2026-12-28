@@ -71,4 +71,31 @@ Bài báo mô tả phát hiện, căn chỉnh và cắt mặt bằng MTCNN trư�
 \item \texttt{invert.py} đưa ảnh $256\times256$ vào bộ mã hóa. Mô hình sinh StyleGAN2-FFHQ được cấu hình ở $1024\times1024$.
 \end{enumerate}
 Khi báo cáo kết quả cần ghi riêng số ảnh phải dùng nhánh dự phòng. Sai lệch căn chỉnh có thể làm giảm điểm tương đồng ngay cả trước khi áp dụng bảo vệ.
+\newpage
+\heading{3. Kiểm kê dữ liệu ngày 28/12/2026}
+\topic{Phương pháp kiểm tra}
+Nhóm đọc trực tiếp các tệp nén bằng Python. Với CelebA-HQ, nhóm ghép bảng ánh xạ HQ với \texttt{identity\_CelebA.txt} theo tên tệp gốc \cite{auditHQ,labels}. Với VGGFace2, nhóm đếm đường dẫn theo thư mục người trong \texttt{train\_list.txt} và \texttt{test\_list.txt} \cite{auditVGG}. Giao của hai tập mã người có kích thước 0.
+
+\begin{tabularx}{\linewidth}{@{}Yrrr@{}}
+\toprule
+\textbf{Nguồn kiểm tra} & \textbf{Ảnh công bố} & \textbf{Đếm được} & \textbf{Danh tính}\\
+\midrule
+CelebA-HQ, tệp JPEG & 30.000 & 30.000 & 6.217\\
+VGGFace2, danh sách train & 3.141.890 & 3.141.890 & 8.631\\
+VGGFace2, danh sách test & 169.396 & 169.396 & 500\\
+VGGFace2, tệp JPEG test & 169.396 & 169.396 & 500\\
+\bottomrule
+\end{tabularx}
+
+\topic{Kết quả trên ảnh thực tế}
+\textbf{CelebA-HQ.} Cả 30.000 ảnh JPEG trong \texttt{CelebA-HQ-img} đều có kích thước $1024\times1024$. Mỗi người có từ 1 đến 28 ảnh. Khi áp dụng lại điều kiện $n\ge15$ và lấy phần cuối mỗi danh tính như mục 2, nhóm thu được đúng 307 người và 1.215 ảnh. Kết quả xác nhận quy mô. Việc xác nhận từng tệp trùng với thực nghiệm gốc còn cần danh sách của tác giả.
+
+\textbf{VGGFace2.} Toàn bộ tên ảnh trong danh sách test đều có trong kho nén test. Mỗi người có từ 98 đến 761 ảnh. Đọc phần đầu của 169.396 tệp JPEG cho thấy 40.306 cặp chiều rộng và chiều cao khác nhau. Hai ảnh có diện tích nhỏ nhất và lớn nhất lần lượt là $26\times30$ và $3590\times3744$ pixel. Kích thước sau căn chỉnh vì vậy cần được ghi riêng.
+
+\textbf{Kiểm tra giải mã.} Với mỗi tập ảnh trên, nhóm dùng \texttt{random.Random(42).sample} chọn 100 đường dẫn từ danh sách đã sắp xếp. Pillow giải mã được cả 200 ảnh mẫu. Việc đọc kích thước toàn tập chỉ kiểm tra phần đầu ảnh.
+
+\topic{Lưu trữ nội bộ}
+\href{https://drive.google.com/drive/folders/18AKEbJ5ZkxEXgWiuT6xel_c-g2GgE3rk}{Seminar2-Datasets trên Google Drive của nhóm} dành cho thành viên được cấp quyền. Mã SHA-256 của bản CelebAMask-HQ đã kiểm tra, đọc nối hai dòng, là
+
+{\small\ttfamily 5dc46a36cba18d216b9a031902508b13\\98e7e4c545bbc9699bec32412c530ca6\par}
 \end{document}
