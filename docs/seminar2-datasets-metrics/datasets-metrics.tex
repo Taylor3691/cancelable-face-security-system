@@ -1,9 +1,9 @@
 % !TeX program = xelatex
-\documentclass[11pt,a4paper]{article}
+\documentclass[12pt,a4paper]{article}
 \usepackage[margin=22mm,headheight=16pt]{geometry}
 \usepackage{fontspec}
-\setmainfont{Times New Roman}
-\setsansfont{Arial}
+\IfFontExistsTF{Times New Roman}{\setmainfont{Times New Roman}}{\setmainfont{TeX Gyre Termes}}
+\IfFontExistsTF{Arial}{\setsansfont{Arial}}{\setsansfont{TeX Gyre Heros}}
 \usepackage{amsmath,amssymb,booktabs,tabularx,array,xcolor,fancyhdr}
 \definecolor{accent}{HTML}{006560}
 \usepackage[unicode,colorlinks=true,allcolors=accent]{hyperref}
@@ -14,7 +14,8 @@
 \fancyhead[R]{\sffamily\small Seminar 2 \quad • \quad FaceAnonyMixer}
 \fancyfoot[R]{\sffamily\small\thepage}
 \renewcommand{\refname}{Tài liệu tham khảo}
-\renewcommand{\arraystretch}{1.25}
+\renewcommand{\arraystretch}{1.3}
+\linespread{1.055}
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{5pt}
@@ -43,7 +44,7 @@ CelebA-HQ giúp quan sát tác động của phép biến đổi lên ảnh châ
 \topic{Nguồn và điều kiện sử dụng}
 Mã chuẩn bị dữ liệu lấy ảnh từ thư mục \texttt{CelebA-HQ-img} của CelebAMask-HQ. Kích thước $512\times512$ được mô tả cho mặt nạ phân vùng. Ảnh khuôn mặt và mặt nạ cần được kiểm kê riêng. Thỏa thuận CelebAMask-HQ giới hạn mục đích ở nghiên cứu phi thương mại và chỉ cho phép sao chép nội bộ tại cùng một cơ sở trong cùng tổ chức \cite{mask}. Nhãn danh tính gốc do nhóm CelebA cung cấp theo yêu cầu \cite{celeba}.
 
-Oxford đã gỡ liên kết tải VGGFace2 \cite{oxford}. Trang giới thiệu hiện tại chưa cung cấp đủ căn cứ để xác nhận quyền phân phối lại ảnh. Nhóm cần đối chiếu điều khoản của bản dữ liệu nhận được trước khi chia sẻ.
+Oxford đã gỡ liên kết tải VGGFace2 \cite{oxford}. Bản sao dùng để kiểm kê \cite{auditVGG} chưa nêu rõ giấy phép phân phối lại ảnh. Theo xác nhận của giảng viên được nhóm ghi nhận trong \href{https://github.com/Taylor3691/cancelable-face-security-system/issues/4}{issue số 4}, hai bộ dữ liệu được dùng phục vụ nghiên cứu trong môn học. Nhóm giới hạn quyền truy cập ở phạm vi nội bộ cùng cơ sở.
 \newpage
 \heading{2. Từ dữ liệu gốc đến tập đánh giá}
 \topic{Quy mô công bố và cách lấy mẫu}
@@ -83,6 +84,7 @@ Nhóm đọc trực tiếp các tệp nén bằng Python. Với CelebA-HQ, nhóm
 CelebA-HQ, tệp JPEG & 30.000 & 30.000 & 6.217\\
 VGGFace2, danh sách train & 3.141.890 & 3.141.890 & 8.631\\
 VGGFace2, danh sách test & 169.396 & 169.396 & 500\\
+VGGFace2, tệp JPEG train & 3.141.890 & 3.141.890 & 8.631\\
 VGGFace2, tệp JPEG test & 169.396 & 169.396 & 500\\
 \bottomrule
 \end{tabularx}
@@ -92,12 +94,11 @@ VGGFace2, tệp JPEG test & 169.396 & 169.396 & 500\\
 
 \textbf{VGGFace2.} Toàn bộ tên ảnh trong danh sách test đều có trong kho nén test. Mỗi người có từ 98 đến 761 ảnh. Đọc phần đầu của 169.396 tệp JPEG cho thấy 40.306 cặp chiều rộng và chiều cao khác nhau. Hai ảnh có diện tích nhỏ nhất và lớn nhất lần lượt là $26\times30$ và $3590\times3744$ pixel. Kích thước sau căn chỉnh vì vậy cần được ghi riêng.
 
-\textbf{Kiểm tra giải mã.} Với mỗi tập ảnh trên, nhóm dùng \texttt{random.Random(42).sample} chọn 100 đường dẫn từ danh sách đã sắp xếp. Pillow giải mã được cả 200 ảnh mẫu. Việc đọc kích thước toàn tập chỉ kiểm tra phần đầu ảnh.
+\textbf{Kiểm tra giải mã.} Sử dụng \texttt{random.Random(42).sample}, nhóm chọn 100 ảnh từ mỗi tập. Với CelebA-HQ và VGGFace2 test, nhóm lấy mẫu trên danh sách đường dẫn đã sắp xếp. Với VGGFace2 train, nhóm lấy mẫu theo vị trí ảnh trong luồng giải nén. Pillow giải mã được cả 300 ảnh mẫu. Khi duyệt toàn bộ kho train, số ảnh của từng người đều khớp với danh sách train.
 
 \topic{Lưu trữ nội bộ}
-\href{https://drive.google.com/drive/folders/18AKEbJ5ZkxEXgWiuT6xel_c-g2GgE3rk}{Seminar2-Datasets trên Google Drive của nhóm} dành cho thành viên được cấp quyền. Mã SHA-256 của bản CelebAMask-HQ đã kiểm tra, đọc nối hai dòng, là
+Trong \href{https://drive.google.com/drive/folders/18AKEbJ5ZkxEXgWiuT6xel_c-g2GgE3rk}{Seminar2-Datasets}, mở \href{https://drive.google.com/drive/folders/1iQz5dsc2T1eXs6sPFKoJFQHVSEINfddr}{CelebA-HQ} để lấy tệp ZIP hoặc \href{https://drive.google.com/drive/folders/1XHDWNK5VOyergIZdHrUwzYVotsca8SVY}{VGGFace2} để lấy hai danh sách ảnh, kho test và các phần của kho train. Để khôi phục kho train, đặt đủ 19 phần trong cùng thư mục, chọn \texttt{vggface2\_train.tar.gz.001} trong 7-Zip File Manager rồi dùng \textit{File / Combine files}. Kiểm tra tệp ghép có 37.909.212.476 byte trước khi giải nén.
 
-{\small\ttfamily 5dc46a36cba18d216b9a031902508b13\\98e7e4c545bbc9699bec32412c530ca6\par}
 \newpage
 \heading{4. Giao thức xác thực 1:1 đề xuất}
 \topic{Chia tập theo người}
@@ -129,7 +130,7 @@ VGGFace2 test & 300 & 1.500 & 3.000 & 1.121.250\\
 \heading{5. Các phép đo của FaceAnonyMixer}
 Bài báo sử dụng bốn bộ nhận dạng IRSE50, IR152, FaceNet và MobileFace. Mỗi mô hình có thang điểm riêng. Việc so sánh tỷ lệ bảo vệ tại cùng mức FMR giúp đặt các mô hình ở cùng mức chấp nhận nhầm mục tiêu \cite{fam}.
 
-\begin{tabularx}{\linewidth}{@{}p{34mm}Yp{38mm}@{}}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{34mm}Y>{\raggedright\arraybackslash}p{38mm}@{}}
 \toprule
 \textbf{Mục tiêu} & \textbf{Dữ liệu so khớp hoặc thống kê} & \textbf{Độ đo của tác giả}\\
 \midrule
@@ -159,6 +160,8 @@ Với hai vector đặc trưng khác không $u,v$, nhóm dùng điểm cosine $s
 FMR đo tỷ lệ nhận nhầm người khác. FNMR đo tỷ lệ bỏ sót người thật. TAR cho biết tỷ lệ người thật được chấp nhận trên các cặp hợp lệ. Nếu có lỗi thu nhận hoặc đăng ký, nhóm báo cáo riêng tỷ lệ lỗi trên tổng số lần thử ở từng bước.
 
 \textbf{ROC, AUC và EER.} Quét ngưỡng cho đường ROC có hoành độ FMR và tung độ TAR. Với $x$ là FMR, $\mathrm{AUC}=\int_0^1\mathrm{TAR}(x)\,dx$ được tính bằng quy tắc hình thang. EER là giá trị chung khi FMR bằng FNMR, nội suy tuyến tính qua hai điểm kề nhau nếu cần. AUC càng lớn và EER càng nhỏ thì hai loại cặp càng dễ phân biệt. Hai đại lượng này giúp đối chiếu Bảng 5 của bài báo. Ngưỡng tại EER chỉ dùng để mô tả đường cong.
+
+\textbf{TAR tại FMR cố định.} Một hệ thống có AUC cao vẫn có thể từ chối nhiều người thật khi yêu cầu FMR rất thấp. Nhóm dùng TAR tại ngưỡng đã hiệu chỉnh để đánh giá trực tiếp tình huống này. Khi mỗi giao dịch gồm một lần so khớp hợp lệ, chỉ tiêu này tương ứng với TAR@FAR trong đề Seminar 2. FAR và FRR ở mức giao dịch còn phụ thuộc vào chính sách thử lại và xử lý lỗi.
 
 \topic{Chọn ngưỡng trên validation}
 Với từng bộ dữ liệu và bộ nhận dạng, chọn ngưỡng nhỏ nhất trong các điểm impostor validation phân biệt và $+\infty$ sao cho $\mathrm{FMR}_{val}\le\alpha$. Giữ nguyên ngưỡng đó khi tính $\mathrm{TAR}_{test}(\tau_\alpha)$ và báo cáo kèm $\mathrm{FMR}_{test}(\tau_\alpha)$ thực đạt. Hiệu chỉnh theo từng miền ảnh cho xác thực gốc và xác thực đã bảo vệ.
@@ -198,9 +201,23 @@ FID thấp cho thấy hai phân phối gần nhau. Để so sánh công bằng, 
 \textbf{Kết luận.} Đối chiếu PSR với TAR tại mức FMR đã chọn giúp phát hiện trường hợp tăng khả năng ẩn danh nhưng làm giảm xác thực. Báo cáo từng mô hình trên từng bộ dữ liệu sẽ cho thấy mức đánh đổi này rõ hơn số trung bình.
 \newpage
 \begingroup
-\small
+\footnotesize
+\setlength{\parskip}{2pt}
 \urlstyle{same}
 \bibliographystyle{IEEEtran}
 \bibliography{references}
+\topic{Đối chiếu tính toàn vẹn của dữ liệu}
+Dùng SHA-256 kiểm tra các tệp tải từ Drive. Với VGGFace2 train, tính trên tệp đã ghép theo thứ tự từ 001 đến 019. Mỗi mã dưới đây gồm 64 ký tự, đọc nối hai dòng.
+
+\textbf{CelebAMask-HQ} (3.153.930.546 byte)\par
+{\small\ttfamily 5dc46a36cba18d216b9a031902508b13\\98e7e4c545bbc9699bec32412c530ca6\par}
+
+\textbf{VGGFace2 test} (2.028.325.313 byte)\par
+{\small\ttfamily 6ddf619f4d8a472dec49030783534a42\\e4743cf57d04a76aaaae50bca7e16b44\par}
+
+\textbf{VGGFace2 train} (37.909.212.476 byte)\par
+{\small\ttfamily 0e7ecc1bec3e8ae402b79db927510aba\\ff386a91ea1b223d5c83e995bc4d28af\par}
+
+
 \endgroup
 \end{document}
