@@ -20,14 +20,25 @@ import re
 import shutil
 from typing import Iterable
 
-from PIL import Image
-
 from utils.common import call_main, register_dataset
 
 _IMAGE_EXTS = (".jpg", ".jpeg", ".png")
 _SUPPORTED_DATASETS = ("celebahq", "vggface2")
 _SUPPORTED_SCOPES = ("subset", "full")
 _VARIANT_INV_RE = re.compile(r"-inv(\d+)$")
+
+_CELEBAHQ_FULL_MIN_IMAGES = 15
+_VGGFACE2_PAPER_SEED = 42
+_THRESHOLD_ALIGN_SIZE = 256
+
+# Expected counts after prepare_subset(dataset, scope) for FaceAnonyMixer Sec. 4.1.
+# Kept at module level so unit tests with synthetic mini-datasets can monkeypatch it.
+_EXPECTED_SUBSET_COUNTS: dict[tuple[str, str], dict[str, int | None]] = {
+    ("celebahq", "full"): {"num_identities": 307, "num_images": 1215},
+    ("celebahq", "subset"): {"num_identities": 10, "num_images": None},
+    ("vggface2", "full"): {"num_identities": 300, "num_images": 1500},
+    ("vggface2", "subset"): {"num_identities": 10, "num_images": 50},
+}
 
 
 # ── internal helpers ──────────────────────────────────────────────────────────
@@ -116,8 +127,8 @@ def _find_celebahq_raw_sources(
     )
 
 
-def _collect_celebahq_candidates(exclude_ids: set[str]) -> dict[str, list[str]]:
-    """Map non-excluded CelebA-HQ identity IDs to sorted raw image paths."""
+def _load_celebahq_all_identities() -> tuple[dict[str, list[str]], set[str]]:
+    """Return ``(all_id_to_paths, full_split_ids)`` matching ``prepare_dataset.py --split paper``."""
     from scripts.prepare_dataset import load_hq_to_orig_mapping, load_orig_to_identity
 
     img_dir, mapping_path, identity_path = _find_celebahq_raw_sources()
@@ -137,14 +148,21 @@ def _collect_celebahq_candidates(exclude_ids: set[str]) -> dict[str, list[str]]:
     for fname in img_files:
         orig_file = hq_to_orig.get(fname)
         identity_id = orig_to_id.get(orig_file) if orig_file else None
-        if not identity_id or identity_id in exclude_ids:
+        if not identity_id:
             continue
         id_to_paths.setdefault(identity_id, []).append(osp.join(img_dir, fname))
-    return id_to_paths
+
+    # Matches prepare_dataset.py --split paper: identities with >= 15 images
+    full_ids = {
+        id_name
+        for id_name, paths in id_to_paths.items()
+        if len(paths) >= _CELEBAHQ_FULL_MIN_IMAGES
+    }
+    return id_to_paths, full_ids
 
 
-def _collect_vggface2_candidates(exclude_ids: set[str]) -> dict[str, list[str]]:
-    """Map non-excluded VGGFace2 identity IDs to sorted raw image paths."""
+def _load_vggface2_all_identities() -> tuple[dict[str, list[str]], set[str]]:
+    """Return ``(all_id_to_paths, full_split_ids)`` matching ``prepare_dataset.py --split paper``."""
     src_parent = _find_vggface2_raw_parent()
     if src_parent is None:
         raise FileNotFoundError(
@@ -152,19 +170,29 @@ def _collect_vggface2_candidates(exclude_ids: set[str]) -> dict[str, list[str]]:
             "'datasets/vggface2*/_raw_extract'. Run prepare_subset('vggface2', ...) first."
         )
 
+    id_folders = sorted(
+        d for d in os.listdir(src_parent) if osp.isdir(osp.join(src_parent, d))
+    )
+
     id_to_paths: dict[str, list[str]] = {}
-    for id_name in sorted(os.listdir(src_parent)):
-        if id_name in exclude_ids:
-            continue
+    eligible_ids: list[str] = []
+    for id_name in id_folders:
         id_dir = osp.join(src_parent, id_name)
-        if not osp.isdir(id_dir):
-            continue
         imgs = sorted(
             osp.join(id_dir, f) for f in os.listdir(id_dir) if _is_image_file(f)
         )
         if imgs:
             id_to_paths[id_name] = imgs
-    return id_to_paths
+            eligible_ids.append(id_name)
+
+    # Matches prepare_dataset.py --split paper: shuffle eligible with seed=42, take first num_ids (300)
+    full_cap = _EXPECTED_SUBSET_COUNTS[("vggface2", "full")]["num_identities"]
+    num_ids = len(eligible_ids) if full_cap is None else min(len(eligible_ids), full_cap)
+    rng = random.Random(_VGGFACE2_PAPER_SEED)
+    shuffled = list(eligible_ids)
+    rng.shuffle(shuffled)
+    full_ids = set(shuffled[:num_ids])
+    return id_to_paths, full_ids
 
 
 def _balanced_sample(
@@ -175,7 +203,7 @@ def _balanced_sample(
     if total_available < n_images:
         raise ValueError(
             f"Requested {n_images} images for threshold set, but only "
-            f"{total_available} images remain after excluding test identities."
+            f"{total_available} images remain after excluding test and full-split identities."
         )
 
     rng = random.Random(seed)
@@ -205,16 +233,46 @@ def _balanced_sample(
     return selected
 
 
-def _copy_as_jpg(src_path: str, dst_dir: str) -> str:
-    """Copy image into ``dst_dir`` as a ``.jpg`` file (lossless copy if already JPEG)."""
-    stem, ext = osp.splitext(osp.basename(src_path))
-    dst_path = osp.join(dst_dir, f"{stem}.jpg")
-    if ext.lower() == ".jpg":
-        shutil.copy2(src_path, dst_path)
-    else:
-        with Image.open(src_path) as img:
-            img.convert("RGB").save(dst_path, "JPEG", quality=95)
-    return dst_path
+def _plan_threshold_outputs(
+    selected: list[tuple[str, str]],
+) -> list[tuple[str, str, str]]:
+    """Assign unique relative ``<id>/<stem>.jpg`` targets for selected images."""
+    used_rel: set[str] = set()
+    planned: list[tuple[str, str, str]] = []
+    for id_name, src_path in selected:
+        stem = osp.splitext(osp.basename(src_path))[0]
+        rel = f"{id_name}/{stem}.jpg"
+        suffix = 1
+        while rel in used_rel:
+            rel = f"{id_name}/{stem}_{suffix}.jpg"
+            suffix += 1
+        used_rel.add(rel)
+        planned.append((id_name, src_path, rel))
+    return planned
+
+
+def _is_threshold_cache_valid(
+    out_dir: str, meta_path: str, expected_meta: dict
+) -> bool:
+    """Return True if ``out_dir`` has matching meta and every expected aligned file."""
+    if not osp.isdir(out_dir) or not osp.isfile(meta_path):
+        return False
+    try:
+        with open(meta_path, "r", encoding="utf-8") as f:
+            existing_meta = json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return False
+    if existing_meta != expected_meta:
+        return False
+
+    expected_files: list[str] = expected_meta["files"]
+    for rel in expected_files:
+        fpath = osp.join(out_dir, *rel.split("/"))
+        if not osp.isfile(fpath) or osp.getsize(fpath) == 0:
+            return False
+
+    stats = count_images(out_dir)
+    return stats["num_images"] == len(expected_files)
 
 
 def _scan_train_images(raw_root: str) -> list[tuple[str, str, str]]:
@@ -279,7 +337,8 @@ def _hash_exclude_ids(exclude_ids: Iterable[str]) -> str:
 def prepare_subset(dataset: str, scope: str) -> str:
     """Prepare raw CelebA-HQ or VGGFace2 data by calling ``scripts/prepare_dataset.py``.
 
-    Matches the paper split (FaceAnonyMixer Sec. 4.1):
+    Matches the paper split (FaceAnonyMixer Sec. 4.1) and validates the resulting
+    identity and image counts against ``_EXPECTED_SUBSET_COUNTS``:
     - ``full``: CelebA-HQ 307 identities / 1,215 images; VGGFace2 300 identities / 1,500 images.
     - ``subset``: 10 identities each (VGGFace2 capped at 50 images).
 
@@ -294,9 +353,18 @@ def prepare_subset(dataset: str, scope: str) -> str:
     Returns:
         Path to the prepared raw dataset root (``datasets/<dataset>-<scope>``),
         containing ``train/<identity_id>/<stem>.jpg``.
+
+    Raises:
+        ValueError: If ``dataset`` or ``scope`` is unsupported.
+        RuntimeError: If the prepared identity or image counts do not match the
+            expected specification for ``(dataset, scope)``.
     """
     _validate_dataset(dataset)
     _validate_scope(scope)
+
+    expected = _EXPECTED_SUBSET_COUNTS[(dataset, scope)]
+    exp_ids = expected["num_identities"]
+    exp_imgs = expected["num_images"]
 
     out_dir = osp.join("datasets", f"{dataset}-{scope}")
     argv = [
@@ -313,49 +381,72 @@ def prepare_subset(dataset: str, scope: str) -> str:
 
     if dataset == "celebahq":
         if scope == "subset":
-            argv += ["--max-identities", "10"]
+            argv += ["--max-identities", str(exp_ids if exp_ids is not None else 10)]
     else:  # vggface2
         existing_raw = _find_vggface2_raw_parent()
         if existing_raw is not None:
             argv += ["--source-dir", existing_raw]
-        if scope == "subset":
-            argv += ["--max-identities", "10", "--total-images", "50", "--seed", "42"]
-        else:
-            argv += [
-                "--max-identities",
-                "300",
-                "--total-images",
-                "1500",
-                "--seed",
-                "42",
-            ]
+        max_ids = exp_ids if exp_ids is not None else (10 if scope == "subset" else 300)
+        tot_imgs = exp_imgs if exp_imgs is not None else (50 if scope == "subset" else 1500)
+        argv += [
+            "--max-identities",
+            str(max_ids),
+            "--total-images",
+            str(tot_imgs),
+            "--seed",
+            str(_VGGFACE2_PAPER_SEED),
+        ]
 
     call_main("scripts.prepare_dataset", argv)
+
+    stats = count_images(out_dir)
+    mismatches: list[str] = []
+    if exp_ids is not None and stats["num_identities"] != exp_ids:
+        mismatches.append(f"identities: expected {exp_ids}, got {stats['num_identities']}")
+    if exp_imgs is not None and stats["num_images"] != exp_imgs:
+        mismatches.append(f"images: expected {exp_imgs}, got {stats['num_images']}")
+    if exp_imgs is None and stats["num_images"] <= 0:
+        mismatches.append(f"images: expected > 0, got {stats['num_images']}")
+
+    if mismatches:
+        raise RuntimeError(
+            f"Prepared dataset '{dataset}' ({scope}) in '{out_dir}' failed count check: "
+            + "; ".join(mismatches)
+            + f" (actual: {stats['num_identities']} identities, {stats['num_images']} images)."
+        )
+
     return out_dir
 
 
 def prepare_threshold_set(
     dataset: str, exclude_ids: set[str], n_images: int, seed: int = 42
 ) -> str:
-    """Build a disjoint original-image set for FMR threshold calibration.
+    """Build a disjoint, 256x256-aligned image set for FMR threshold calibration.
 
-    Samples ``n_images`` images exclusively from identities NOT in ``exclude_ids``
-    (balancing across identities via round-robin to maximize impostor pairs for
-    FMR 0.1% / 0.01% / 0.001%, Seminar 2 requirement & spec Sec. 4.3).
+    Always excludes the union of ``exclude_ids`` and ALL identities belonging to
+    the ``full`` evaluation split (matching ``prepare_dataset.py --split paper``:
+    CelebA-HQ identities with >= 15 images; VGGFace2 300 identities with seed 42),
+    even when running on ``subset``.
 
-    Images are placed directly under ``<out_dir>/<identity_id>/<stem>.jpg`` so
-    ``utils.fr_models.embed_folder`` can scan the returned directory directly
-    without passing through StyleGAN2.
+    Samples ``n_images`` images balanced across remaining identities via round-robin
+    to maximize impostor pairs for FMR 0.1% / 0.01% / 0.001% (spec Sec. 4.3),
+    aligns each image to 256x256 using ``lib.aligner.FaceAligner`` (matching
+    ``invert.py``), saves to ``<out_dir>/<id>/<stem>.jpg`` with error logs
+    readable by :func:`count_images`, and writes ``threshold_meta.json`` upon
+    completion so subsequent calls reuse a complete cache and rebuild otherwise.
 
     Args:
         dataset: ``'celebahq'`` or ``'vggface2'``.
-        exclude_ids: Set of identity folder names used in the evaluation set.
+        exclude_ids: Additional identity folder names to exclude (always unioned
+            with all ``full`` split identities).
         n_images: Total number of images to sample (must be positive; >= 1,500
             recommended for FMR 0.001%).
         seed: Random seed for reproducible sampling (default: ``42``).
 
     Returns:
-        Path to the threshold image directory (``<out_dir>/<id>/<stem>.jpg``).
+        Path to the aligned threshold directory
+        (``datasets/<dataset>-threshold-aligned-n<n>-seed<seed>-<hash>``),
+        containing ``<id>/<stem>.jpg`` ready for ``embed_folder``.
 
     Raises:
         ValueError: If ``dataset`` is invalid, ``n_images <= 0``, or fewer than
@@ -366,26 +457,67 @@ def prepare_threshold_set(
     if not isinstance(n_images, int) or isinstance(n_images, bool) or n_images <= 0:
         raise ValueError(f"n_images must be a positive integer, got {n_images!r}.")
 
-    excluded = {str(x) for x in exclude_ids}
     if dataset == "celebahq":
-        candidates = _collect_celebahq_candidates(excluded)
+        all_id_to_paths, full_ids = _load_celebahq_all_identities()
     else:
-        candidates = _collect_vggface2_candidates(excluded)
+        all_id_to_paths, full_ids = _load_vggface2_all_identities()
+
+    effective_exclude = {str(x) for x in exclude_ids} | full_ids
+    candidates = {
+        id_name: paths
+        for id_name, paths in all_id_to_paths.items()
+        if id_name not in effective_exclude
+    }
 
     selected = _balanced_sample(candidates, n_images=n_images, seed=seed)
+    planned = _plan_threshold_outputs(selected)
 
-    excl_hash = _hash_exclude_ids(excluded)
+    excl_hash = _hash_exclude_ids(effective_exclude)
     out_dir = osp.join(
-        "datasets", f"{dataset}-threshold-n{n_images}-seed{seed}-{excl_hash}"
+        "datasets", f"{dataset}-threshold-aligned-n{n_images}-seed{seed}-{excl_hash}"
     )
+    meta_path = osp.join(out_dir, "threshold_meta.json")
+    expected_meta = {
+        "dataset": dataset,
+        "n_images": n_images,
+        "seed": seed,
+        "aligned": True,
+        "output_size": _THRESHOLD_ALIGN_SIZE,
+        "exclude_hash": excl_hash,
+        "num_excluded_ids": len(effective_exclude),
+        "files": sorted(rel for _, _, rel in planned),
+    }
+
+    if _is_threshold_cache_valid(out_dir, meta_path, expected_meta):
+        return out_dir
+
     if osp.isdir(out_dir):
         shutil.rmtree(out_dir)
     os.makedirs(out_dir, exist_ok=True)
 
-    for id_name, src_path in selected:
-        id_dir = osp.join(out_dir, id_name)
-        os.makedirs(id_dir, exist_ok=True)
-        _copy_as_jpg(src_path, id_dir)
+    import cv2
+    import torch
+    from lib.aligner import FaceAligner
+
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    aligner = FaceAligner(device=device, output_size=_THRESHOLD_ALIGN_SIZE)
+    align_err_file = osp.join(out_dir, "alignment_errors.txt")
+    face_err_file = osp.join(out_dir, "face_detection_errors.txt")
+
+    for id_name, src_path, rel in planned:
+        dst_path = osp.join(out_dir, *rel.split("/"))
+        os.makedirs(osp.dirname(dst_path), exist_ok=True)
+        aligned_np = aligner.align_face(
+            image_file=src_path,
+            alignment_errors_file=align_err_file,
+            face_detection_errors_file=face_err_file,
+        )
+        ok = cv2.imwrite(dst_path, cv2.cvtColor(aligned_np, cv2.COLOR_RGB2BGR))
+        if not ok:
+            raise OSError(f"Failed to write aligned threshold image: {dst_path}")
+
+    with open(meta_path, "w", encoding="utf-8") as f:
+        json.dump(expected_meta, f, indent=2)
 
     return out_dir
 
@@ -399,7 +531,9 @@ def run_inversion(variant: str, raw_root: str, num_steps: int) -> str:
     - **B3:** Rebuilds ``datasets/aligned/<variant>/train/<id>/<stem>.jpg`` from
       ``aligned/<stem>_aligned.jpg`` so ``anonymize.py`` and FR evaluation read
       the aligned faces without aligning a second time.
-    - **B7:** Registers ``variant -> aligned_root`` in ``lib.config.DATASETS``.
+    - **B7:** Registers ``variant -> aligned_root`` in ``lib.config.DATASETS``
+      only after all latents and aligned images exist (never points ``variant``
+      to ``raw_root``).
 
     Args:
         variant: Dataset variant name following ``<dataset>-<scope>-inv<steps>``,
@@ -444,8 +578,6 @@ def run_inversion(variant: str, raw_root: str, num_steps: int) -> str:
                 "(use a distinct variant name per step count)."
             )
 
-    register_dataset(variant, raw_root)
-
     align_dir = osp.join(inv_dir, "aligned")
     lat_dir = osp.join(inv_dir, "latents")
     all_done = all(
@@ -470,6 +602,18 @@ def run_inversion(variant: str, raw_root: str, num_steps: int) -> str:
         inverter = PivotTuningInversion(opts)
         inverter.run()
 
+    for _, stem, _ in entries:
+        lat_path = osp.join(lat_dir, f"{stem}.pt")
+        src_aligned = osp.join(align_dir, f"{stem}_aligned.jpg")
+        if not osp.isfile(lat_path):
+            raise FileNotFoundError(
+                f"Latent file missing after inversion: {lat_path}"
+            )
+        if not osp.isfile(src_aligned):
+            raise FileNotFoundError(
+                f"Aligned image missing after inversion: {src_aligned}"
+            )
+
     os.makedirs(inv_dir, exist_ok=True)
     with open(meta_path, "w", encoding="utf-8") as f:
         json.dump(
@@ -490,10 +634,6 @@ def run_inversion(variant: str, raw_root: str, num_steps: int) -> str:
 
     for id_name, stem, _ in entries:
         src_aligned = osp.join(align_dir, f"{stem}_aligned.jpg")
-        if not osp.isfile(src_aligned):
-            raise FileNotFoundError(
-                f"Aligned image missing after inversion: {src_aligned}"
-            )
         dst_id_dir = osp.join(aligned_train, id_name)
         os.makedirs(dst_id_dir, exist_ok=True)
         shutil.copy2(src_aligned, osp.join(dst_id_dir, f"{stem}.jpg"))
