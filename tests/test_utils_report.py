@@ -471,3 +471,18 @@ def test_prepare_notebook_stops_on_too_many_face_errors(colab):
     with pytest.raises(RuntimeError, match="không phát hiện được mặt"):
         colab.run("00_prepare.ipynb")
     assert not os.path.isfile("experiments/results/prepare_subset_inv0.json")
+
+
+def test_experiment_notebooks_stop_without_previous_results(colab):
+    with pytest.raises(FileNotFoundError, match="00_prepare.ipynb"):
+        colab.run("01_single_key.ipynb")
+
+
+@pytest.mark.parametrize("scope", ["subset", "full"])
+def test_single_key_notebook_runs_all_experiments(colab, scope):
+    colab.run("00_prepare.ipynb", scope)
+    colab.run("01_single_key.ipynb", scope)
+    saved = {p.name.split("_")[0] for p in Path("experiments/results").glob("E*.json")}
+    assert saved == {"E1", "E3", "E4"}
+    # Key 1 per dataset; the shared-key run of E3 is limited to the subset.
+    assert len(colab.protected) == (4 if scope == "subset" else 2)
