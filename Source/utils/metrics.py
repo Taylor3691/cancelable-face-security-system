@@ -11,7 +11,8 @@ specified in ``docs/orca_spec.md`` (sections 4.2 and 4.3):
 - ``fid``: Frechet Inception Distance (Heusel et al., 2017) at 256x256.
 
 Only ``numpy``, ``scipy``, and ``sklearn`` are imported at module level;
-``torch``, ``torchvision``, and ``PIL`` are imported lazily inside ``fid``.
+``torch``, ``torchvision``, ``pytorch_fid``, and ``PIL`` are imported lazily
+inside ``fid``.
 """
 
 from __future__ import annotations
@@ -29,7 +30,6 @@ from sklearn.metrics import roc_curve
 _IMAGE_EXTENSIONS = frozenset({".jpg", ".jpeg", ".png", ".bmp", ".webp"})
 _SCORE_BLOCK_SIZE = 1024
 _FID_IMAGE_SIZE = 256
-_INCEPTION_INPUT_SIZE = 299
 _FID_BATCH_SIZE = 32
 
 
@@ -591,15 +591,21 @@ def _frechet_distance(
 
 
 def _load_fid_model(device: Any) -> Any:
-    """Load pretrained torchvision Inception-v3 pool3 (2048-d) feature extractor."""
-    import torch
-    from torchvision import models
+    """Load ``pytorch-fid`` Inception-v3 (``pt_inception-2015-12-05``, pool3 2048-d)."""
+    try:
+        from pytorch_fid.inception import InceptionV3
+    except ImportError as exc:
+        raise ImportError(
+            "FID requires the 'pytorch-fid' package (weights pt_inception-2015-12-05). "
+            "Install it with: pip install pytorch-fid"
+        ) from exc
 
-    model = models.inception_v3(
-        weights=models.Inception_V3_Weights.IMAGENET1K_V1,
-        transform_input=False,
+    block_idx = InceptionV3.BLOCK_INDEX_BY_DIM[2048]
+    model = InceptionV3(
+        [block_idx],
+        resize_input=True,
+        normalize_input=True,
     )
-    model.fc = torch.nn.Identity()
     model.eval()
     return model.to(device)
 
@@ -610,7 +616,13 @@ def _extract_fid_features(
     device: Any,
     batch_size: int = _FID_BATCH_SIZE,
 ) -> np.ndarray:
-    """Resize images to 256x256 then 299x299 and extract Inception-v3 features."""
+    """Resize images to 256x256 in ``[0, 1]`` and extract flattened pool3 features.
+
+    Follows ``pytorch-fid`` preprocessing: inputs stay in ``[0, 1]`` at
+    ``256x256`` while ``InceptionV3`` handles internal ``299x299`` resizing and
+    ``[-1, 1]`` normalization (avoiding double normalization). Outputs of shape
+    ``(B, 2048, 1, 1)`` are flattened to ``(B, 2048)``.
+    """
     from PIL import Image
     import torch
     from torchvision import transforms
@@ -621,12 +633,7 @@ def _extract_fid_features(
                 (_FID_IMAGE_SIZE, _FID_IMAGE_SIZE),
                 interpolation=transforms.InterpolationMode.BICUBIC,
             ),
-            transforms.Resize(
-                (_INCEPTION_INPUT_SIZE, _INCEPTION_INPUT_SIZE),
-                interpolation=transforms.InterpolationMode.BILINEAR,
-            ),
             transforms.ToTensor(),
-            transforms.Normalize(mean=[0.5, 0.5, 0.5], std=[0.5, 0.5, 0.5]),
         ]
     )
 
@@ -639,8 +646,14 @@ def _extract_fid_features(
                     tensors.append(preprocess(img.convert("RGB")))
             batch = torch.stack(tensors, dim=0).to(device)
             feats = model(batch)
-            if isinstance(feats, tuple):
+            if isinstance(feats, (list, tuple)):
                 feats = feats[0]
+            if feats.ndim == 4:
+                if feats.shape[2] != 1 or feats.shape[3] != 1:
+                    feats = torch.nn.functional.adaptive_avg_pool2d(feats, (1, 1))
+                feats = feats.squeeze(3).squeeze(2)
+            elif feats.ndim > 2:
+                feats = torch.flatten(feats, start_dim=1)
             batches.append(feats.detach().cpu().numpy().astype(np.float64, copy=False))
 
     return np.concatenate(batches, axis=0)
@@ -649,14 +662,17 @@ def _extract_fid_features(
 def fid(real_dir: str, fake_dir: str) -> float:
     """Compute Frechet Inception Distance (FID) between two image directories.
 
-    Recursively collects images in ``real_dir`` and ``fake_dir``, normalizes
-    both sets to ``256x256`` (section 4.3) before resizing to Inception-v3's
-    ``299x299`` input, extracts 2048-d pool3 features via torchvision's
-    ``Inception_V3_Weights.IMAGENET1K_V1``, and computes:
+    Recursively collects images in ``real_dir`` and ``fake_dir``, resizes both
+    sets to ``256x256`` (section 4.3) as ``[0, 1]`` tensors, and extracts
+    2048-d pool3 features via ``pytorch_fid.inception.InceptionV3`` using the
+    reference ``pt_inception-2015-12-05`` weights (``resize_input=True`` for
+    internal ``299x299`` resizing and ``normalize_input=True`` for internal
+    ``[-1, 1]`` scaling, without double normalization). The ``(B, 2048, 1, 1)``
+    outputs are flattened to ``(B, 2048)`` before computing:
     ``FID = ||mu_r - mu_f||_2^2 + Tr(Sigma_r + Sigma_f - 2 (Sigma_r Sigma_f)^{1/2})``.
 
-    Imports ``torch``, ``torchvision``, and ``PIL`` inside the function so
-    ``utils.metrics`` remains importable without PyTorch.
+    Imports ``torch``, ``torchvision``, ``pytorch_fid``, and ``PIL`` inside the
+    function so ``utils.metrics`` remains importable without those packages.
 
     Args:
         real_dir: Directory of aligned original images (flat or nested).
@@ -666,8 +682,14 @@ def fid(real_dir: str, fake_dir: str) -> float:
         Non-negative FID score (float); lower indicates closer visual
         distribution to real faces.
 
+    Raises:
+        ImportError: If ``pytorch-fid`` is not installed.
+
     Note:
         Matches Heusel et al. (NeurIPS 2017) and FaceAnonyMixer Sec. 4.1 (E4).
+        The FaceAnonyMixer paper does not specify which FID implementation or
+        weight set was used; ``pytorch-fid`` (``pt_inception-2015-12-05``) is
+        used here for comparability with standard published FID benchmarks.
     """
     real_paths = _list_image_paths(real_dir)
     fake_paths = _list_image_paths(fake_dir)

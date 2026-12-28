@@ -49,7 +49,8 @@ def test_importing_metrics_does_not_import_torch():
         "import sys; "
         "import utils.metrics; "
         "assert 'torch' not in sys.modules; "
-        "assert 'torchvision' not in sys.modules"
+        "assert 'torchvision' not in sys.modules; "
+        "assert 'pytorch_fid' not in sys.modules"
     )
     proc = subprocess.run(
         [sys.executable, "-c", code],
@@ -487,10 +488,11 @@ def test_fid_end_to_end_with_mock_model(monkeypatch, tmp_path):
         def forward(self, x):
             seen_shapes.append(tuple(x.shape))
             seen_ranges.append((float(x.min()), float(x.max())))
-            # Deterministic 6-d feature vector from channel means and stds.
+            # Mimic pytorch-fid InceptionV3: return [tensor] with shape (B, C, 1, 1).
             mean = x.mean(dim=(2, 3))
             std = x.std(dim=(2, 3), unbiased=False)
-            return torch.cat([mean, std], dim=1)
+            feats = torch.cat([mean, std], dim=1)
+            return [feats.unsqueeze(-1).unsqueeze(-1)]
 
     monkeypatch.setattr(metrics_mod, "_load_fid_model", lambda device: FakeInception())
     monkeypatch.setattr(metrics_mod, "_FID_BATCH_SIZE", 3)
@@ -499,7 +501,7 @@ def test_fid_end_to_end_with_mock_model(monkeypatch, tmp_path):
     same_dir = tmp_path / "same_other_res"
     diff_dir = tmp_path / "diff"
 
-    real_colors = [(20, 40, 60), (40, 60, 80), (60, 80, 100), (80, 100, 120)]
+    real_colors = [(0, 40, 60), (40, 60, 80), (60, 80, 100), (80, 100, 255)]
     diff_colors = [(200, 30, 30), (220, 40, 20), (240, 50, 10), (180, 20, 40)]
 
     _save_solid_images(real_dir, real_colors, size=(64, 64))
@@ -509,18 +511,81 @@ def test_fid_end_to_end_with_mock_model(monkeypatch, tmp_path):
     # Identical solid images (even from different source resolutions) -> FID == 0.0
     fid_same = fid(str(real_dir), str(same_dir))
     assert fid_same == pytest.approx(0.0, abs=1e-6)
-    # 4 images with batch size 3 -> batches of (3, 3, 299, 299) and (1, 3, 299, 299) per dir.
+    # 4 images resized to 256x256 with batch size 3 -> (3, 3, 256, 256) and (1, 3, 256, 256).
     assert seen_shapes == [
-        (3, 3, 299, 299),
-        (1, 3, 299, 299),
-        (3, 3, 299, 299),
-        (1, 3, 299, 299),
+        (3, 3, 256, 256),
+        (1, 3, 256, 256),
+        (3, 3, 256, 256),
+        (1, 3, 256, 256),
     ]
-    assert all(-1.01 <= lo and hi <= 1.01 for lo, hi in seen_ranges)
+    # Inputs must stay in [0, 1] (no double normalization); first batch includes 0, second includes 255.
+    assert all(0.0 <= lo and hi <= 1.0 for lo, hi in seen_ranges)
+    assert seen_ranges[0][0] == pytest.approx(0.0, abs=1e-6)
+    assert seen_ranges[1][1] == pytest.approx(1.0, abs=1e-6)
 
     # Distinct color distributions -> FID > 0.0
     fid_diff = fid(str(real_dir), str(diff_dir))
-    assert fid_diff > 1.0
+    assert fid_diff > 0.1
+
+
+def test_fid_flattens_2048_pool3_output_including_single_image_batch(tmp_path):
+    import torch
+
+    class FakePool3Inception(torch.nn.Module):
+        def forward(self, x):
+            assert x.shape[1:] == (3, 256, 256)
+            assert float(x.min()) >= 0.0 and float(x.max()) <= 1.0
+            b = x.shape[0]
+            return [torch.ones((b, 2048, 1, 1), dtype=torch.float32)]
+
+    img_dir = tmp_path / "imgs"
+    _save_solid_images(img_dir, [(10, 20, 30), (40, 50, 60), (70, 80, 90), (100, 110, 120)])
+    paths = metrics_mod._list_image_paths(str(img_dir))
+    feats = metrics_mod._extract_fid_features(
+        paths, FakePool3Inception(), torch.device("cpu"), batch_size=3
+    )
+    assert feats.shape == (4, 2048)
+    assert feats.dtype == np.float64
+
+
+def test_load_fid_model_wiring_and_missing_package_error(monkeypatch):
+    import types
+    import torch
+
+    # Missing pytorch-fid raises ImportError with install command.
+    monkeypatch.setitem(sys.modules, "pytorch_fid", None)
+    monkeypatch.setitem(sys.modules, "pytorch_fid.inception", None)
+    with pytest.raises(ImportError, match=r"pip install pytorch-fid"):
+        metrics_mod._load_fid_model(torch.device("cpu"))
+
+    # Present pytorch-fid is instantiated with pool3 (2048), resize_input=True, normalize_input=True.
+    captured = {}
+
+    class StubInceptionV3(torch.nn.Module):
+        BLOCK_INDEX_BY_DIM = {64: 0, 192: 1, 768: 2, 2048: 3}
+
+        def __init__(self, output_blocks, resize_input=True, normalize_input=True):
+            super().__init__()
+            captured["output_blocks"] = list(output_blocks)
+            captured["resize_input"] = resize_input
+            captured["normalize_input"] = normalize_input
+
+    fake_pkg = types.ModuleType("pytorch_fid")
+    fake_pkg.__path__ = []
+    fake_inc = types.ModuleType("pytorch_fid.inception")
+    fake_inc.InceptionV3 = StubInceptionV3
+    fake_pkg.inception = fake_inc
+
+    monkeypatch.setitem(sys.modules, "pytorch_fid", fake_pkg)
+    monkeypatch.setitem(sys.modules, "pytorch_fid.inception", fake_inc)
+
+    model = metrics_mod._load_fid_model(torch.device("cpu"))
+    assert captured == {
+        "output_blocks": [3],
+        "resize_input": True,
+        "normalize_input": True,
+    }
+    assert model.training is False
 
 
 def test_fid_validation_errors(tmp_path):
