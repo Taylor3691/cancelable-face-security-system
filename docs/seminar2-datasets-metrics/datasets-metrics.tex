@@ -98,4 +98,31 @@ VGGFace2, tệp JPEG test & 169.396 & 169.396 & 500\\
 \href{https://drive.google.com/drive/folders/18AKEbJ5ZkxEXgWiuT6xel_c-g2GgE3rk}{Seminar2-Datasets trên Google Drive của nhóm} dành cho thành viên được cấp quyền. Mã SHA-256 của bản CelebAMask-HQ đã kiểm tra, đọc nối hai dòng, là
 
 {\small\ttfamily 5dc46a36cba18d216b9a031902508b13\\98e7e4c545bbc9699bec32412c530ca6\par}
+\newpage
+\heading{4. Giao thức xác thực 1:1 đề xuất}
+\topic{Chia tập theo người}
+Nhóm đề xuất đánh giá các mô hình đã huấn luyện sẵn. Nếu cần huấn luyện bổ sung, chỉ dùng người ngoài hai tập hiệu chỉnh ngưỡng (validation) và kiểm thử (test). Quy tắc này kiểm soát phần dữ liệu do nhóm chia. Khả năng trùng với dữ liệu tiền huấn luyện phụ thuộc vào danh sách mà nhà phát hành mô hình công bố.
+
+\textbf{CelebA-HQ.} Giữ 1.215 ảnh test của 307 người theo mục 2. Loại toàn bộ ảnh còn lại của 307 người này khỏi train và validation. Từ 4.209 người có 2--14 ảnh, sắp mã người dạng chuỗi theo thứ tự từ điển, xáo trộn bằng \texttt{random.Random(42).shuffle}, chọn 300 người đầu cho validation và dùng toàn bộ ảnh của họ.
+
+\textbf{VGGFace2.} Giữ riêng tập train gốc. Trong 500 người thuộc tập test gốc, dùng thứ tự xáo trộn theo mã ở mục 2 để chọn 300 người cho test và 200 người còn lại cho validation. Với mỗi người lấy 5 ảnh khác nhau, ưu tiên tái hiện đúng thứ tự lấy mẫu test trong mã trước khi lấy mẫu validation. Lưu danh sách ảnh đã chọn để dùng chung giữa các mô hình.
+
+\topic{Đếm cặp trước khi xử lý ảnh}
+Với $n_i$ ảnh của người $i$ và $N=\sum_i n_i$, mỗi cặp gồm hai lần chụp khác nhau, chỉ tính một lần. Cặp cùng người (genuine) và khác người (impostor) có số lượng
+\[
+  N_G=\sum_i\binom{n_i}{2},\qquad N_I=\binom{N}{2}-N_G.
+\]
+\begin{tabularx}{\linewidth}{@{}Yrrrr@{}}
+\toprule
+\textbf{Tập dự kiến} & \textbf{Người} & \textbf{Ảnh} & \textbf{Genuine} & \textbf{Impostor}\\
+\midrule
+CelebA-HQ validation & 300 & 1.583 & 4.949 & 1.247.204\\
+CelebA-HQ test & 307 & 1.215 & 1.854 & 735.651\\
+VGGFace2 validation & 200 & 1.000 & 2.000 & 497.500\\
+VGGFace2 test & 300 & 1.500 & 3.000 & 1.121.250\\
+\bottomrule
+\end{tabularx}
+
+\topic{Điều kiện khóa và đối chứng}
+Để đo xác thực, so sánh ảnh gốc với ảnh gốc, rồi lặp lại trên ảnh bảo vệ với cùng khóa ứng dụng cho cả hai loại cặp \cite{fam}. Giữ nguyên các cặp khi đối chiếu. Mã \texttt{pair\_unique.py} mặc định gán một khuôn mặt giả riêng cho mỗi người. Nếu dùng cấu hình này, báo cáo riêng vì khác khóa giữa người có thể giúp phân biệt các cặp impostor. Ghi lại số ảnh lỗi và tính lại số cặp còn hợp lệ sau xử lý.
 \end{document}
