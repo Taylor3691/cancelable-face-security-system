@@ -13,7 +13,14 @@ import torch
 import torch.nn as nn
 
 from utils import attack
-from utils.attack import latent_replacement, mix_replacement_latent
+from utils.attack import (
+    _PatchGANDiscriminator,
+    _Pix2PixUNetGenerator,
+    latent_replacement,
+    mix_replacement_latent,
+    split_identity_folds,
+    train_mapper,
+)
 
 
 # ── fake lightweight models for CPU-only testing ──────────────────────────────
@@ -344,3 +351,224 @@ def test_latent_replacement_errors_on_missing_key_or_bad_args(tmp_path, monkeypa
 def test_attack_module_imports_without_clip_or_lpips():
     assert "clip" not in sys.modules
     assert "lpips" not in sys.modules
+
+
+# ── split_identity_folds & pix2pix architecture tests ─────────────────────────
+
+def test_split_identity_folds_disjoint_balanced_reproducible():
+    ids = [f"id_{i:02d}" for i in range(11)]
+    folds_a = split_identity_folds(ids, folds=5, seed=42)
+    folds_b = split_identity_folds(ids, folds=5, seed=42)
+    folds_c = split_identity_folds(ids, folds=5, seed=99)
+
+    assert folds_a == folds_b
+    assert folds_a != folds_c
+    assert len(folds_a) == 5
+
+    # Pairwise disjoint and complete coverage
+    seen: set[str] = set()
+    sizes = []
+    for f_ids in folds_a:
+        f_set = set(f_ids)
+        assert seen.isdisjoint(f_set)
+        seen.update(f_set)
+        sizes.append(len(f_ids))
+    assert seen == set(ids)
+    assert max(sizes) - min(sizes) <= 1
+
+
+def test_split_identity_folds_validation_errors():
+    with pytest.raises(ValueError, match=">= 2"):
+        split_identity_folds(["a", "b", "c"], folds=1)
+    with pytest.raises(ValueError, match="Cannot split"):
+        split_identity_folds(["a", "b"], folds=3)
+
+
+@pytest.mark.parametrize("image_size", [32, 64, 256])
+def test_pix2pix_models_forward_shapes_including_batch_size_one(image_size):
+    gen = _Pix2PixUNetGenerator(image_size=image_size, ngf=8)
+    disc = _PatchGANDiscriminator(image_size=image_size, ndf=8)
+
+    # batch_size=1 must work in train mode (InstanceNorm avoids BatchNorm crash)
+    gen.train()
+    disc.train()
+    x = torch.randn(1, 3, image_size, image_size)
+    fake = gen(x)
+    assert fake.shape == (1, 3, image_size, image_size)
+    assert fake.min().item() >= -1.0 and fake.max().item() <= 1.0
+
+    logits = disc(x, fake)
+    assert logits.ndim == 4
+    assert logits.shape[0] == 1 and logits.shape[1] == 1
+    assert logits.shape[2] >= 1 and logits.shape[3] >= 1
+
+
+# ── train_mapper end-to-end & identity-disjointness tests ─────────────────────
+
+def _setup_paired_datasets(
+    tmp_path: Path,
+    num_identities: int = 6,
+    images_per_id: int = 2,
+    *,
+    nested_layout: bool = True,
+) -> tuple[Path, Path, list[tuple[str, str]]]:
+    prot_root = tmp_path / "prot_exp"
+    orig_root = tmp_path / "orig_aligned"
+    prot_imgs = prot_root / "data" if nested_layout else prot_root
+    orig_imgs = orig_root / "train" if nested_layout else orig_root
+
+    expected_keys: list[tuple[str, str]] = []
+    for i in range(num_identities):
+        id_name = f"person_{i:02d}"
+        for j in range(images_per_id):
+            stem = f"img_{i:02d}_{j:02d}"
+            _write_rgb_jpg(
+                prot_imgs / id_name / f"{stem}.jpg",
+                ((i * 37) % 256, (j * 80 + 40) % 256, 120),
+                size=32,
+            )
+            _write_rgb_jpg(
+                orig_imgs / id_name / f"{stem}.jpg",
+                (200, (i * 29) % 256, (j * 60 + 20) % 256),
+                size=32,
+            )
+            expected_keys.append((id_name, stem))
+    return prot_root, orig_root, expected_keys
+
+
+def test_train_mapper_strict_identity_disjointness_per_fold(tmp_path, monkeypatch):
+    prot_root, orig_root, expected_keys = _setup_paired_datasets(
+        tmp_path, num_identities=6, images_per_id=2, nested_layout=True
+    )
+
+    observed_folds: list[tuple[set[str], set[str], list[tuple[str, str]]]] = []
+    real_fn = attack._train_and_predict_fold
+
+    def spy_fold(fold_idx, train_pairs, val_pairs, recon_root, device, seed, hp, ckpt_dir):
+        train_ids = {p[0] for p in train_pairs}
+        val_ids = {p[0] for p in val_pairs}
+        val_keys = [(p[0], p[1]) for p in val_pairs]
+        observed_folds.append((train_ids, val_ids, val_keys))
+        return real_fn(
+            fold_idx, train_pairs, val_pairs, recon_root, device, seed, hp, ckpt_dir
+        )
+
+    monkeypatch.setattr(attack, "_train_and_predict_fold", spy_fold)
+
+    out_dir = tmp_path / "mapper_out"
+    recon_dir_str = train_mapper(
+        protected_dir=str(prot_root),
+        original_root=str(orig_root),
+        out_dir=str(out_dir),
+        folds=3,
+        seed=42,
+        epochs=1,
+        batch_size=2,
+        image_size=32,
+        ngf=8,
+        ndf=8,
+    )
+
+    assert len(observed_folds) == 3
+    all_val_keys: list[tuple[str, str]] = []
+    all_val_ids: set[str] = set()
+
+    for train_ids, val_ids, val_keys in observed_folds:
+        # Strict zero identity overlap between training and validation
+        assert train_ids.isdisjoint(val_ids)
+        assert len(train_ids) > 0 and len(val_ids) > 0
+        # Validation identities across folds are pairwise disjoint
+        assert all_val_ids.isdisjoint(val_ids)
+        all_val_ids.update(val_ids)
+        all_val_keys.extend(val_keys)
+
+    # Every image reconstructed exactly once out-of-fold
+    assert sorted(all_val_keys) == sorted(expected_keys)
+    assert all_val_ids == {f"person_{i:02d}" for i in range(6)}
+
+    # Returned directory has pure <dir>/<id>/<stem>.jpg layout for embed_folder
+    recon_dir = Path(recon_dir_str)
+    assert recon_dir.is_dir()
+    subdirs = sorted(p.name for p in recon_dir.iterdir() if p.is_dir())
+    assert subdirs == [f"person_{i:02d}" for i in range(6)]
+    assert not [p for p in recon_dir.iterdir() if p.is_file()]
+
+    for id_name, stem in expected_keys:
+        out_img = recon_dir / id_name / f"{stem}.jpg"
+        assert out_img.is_file()
+        with Image.open(out_img) as im:
+            assert im.mode == "RGB"
+            assert im.size == (32, 32)
+
+    # Metadata JSON saved cleanly in out_dir (outside recon_dir)
+    meta = json.loads((out_dir / "folds.json").read_text(encoding="utf-8"))
+    assert meta["folds"] == 3
+    assert meta["num_identities"] == 6
+    assert meta["num_images"] == 12
+    assert len(meta["fold_identities"]) == 3
+    assert len(meta["fold_summaries"]) == 3
+    for rec in meta["fold_summaries"]:
+        assert np.isfinite(rec["final_g_loss"])
+        assert np.isfinite(rec["final_d_loss"])
+        assert np.isfinite(rec["final_l1_loss"])
+
+
+def test_train_mapper_direct_layout_checkpoints_and_errors(tmp_path):
+    prot_root, orig_root, _ = _setup_paired_datasets(
+        tmp_path, num_identities=4, images_per_id=1, nested_layout=False
+    )
+
+    out_dir = tmp_path / "mapper_direct"
+    recon_dir_str = train_mapper(
+        protected_dir=str(prot_root),
+        original_root=str(orig_root),
+        out_dir=str(out_dir),
+        folds=2,
+        seed=7,
+        epochs=1,
+        batch_size=1,
+        image_size=32,
+        ngf=8,
+        ndf=8,
+        save_checkpoints=True,
+    )
+    assert Path(recon_dir_str).is_dir()
+    assert (out_dir / "checkpoints" / "fold_0_generator.pt").is_file()
+    assert (out_dir / "checkpoints" / "fold_1_generator.pt").is_file()
+
+    # Unknown hyperparameter must fail loudly
+    with pytest.raises(TypeError, match="Unexpected hyperparameter"):
+        train_mapper(
+            protected_dir=str(prot_root),
+            original_root=str(orig_root),
+            out_dir=str(tmp_path / "bad_hp"),
+            folds=2,
+            bogus_arg=123,
+        )
+
+    # Too few identities for folds
+    with pytest.raises(ValueError, match="Cannot split"):
+        train_mapper(
+            protected_dir=str(prot_root),
+            original_root=str(orig_root),
+            out_dir=str(tmp_path / "too_many_folds"),
+            folds=5,
+            epochs=1,
+            image_size=32,
+            ngf=8,
+            ndf=8,
+        )
+
+    # Missing original image pair must raise FileNotFoundError
+    (orig_root / "person_03" / "img_03_00.jpg").unlink()
+    with pytest.raises(FileNotFoundError, match="Missing 1 matching original"):
+        train_mapper(
+            protected_dir=str(prot_root),
+            original_root=str(orig_root),
+            out_dir=str(tmp_path / "missing_orig"),
+            folds=2,
+            epochs=1,
+            image_size=32,
+            ngf=8,
+            ndf=8,
+        )

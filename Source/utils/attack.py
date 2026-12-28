@@ -8,7 +8,8 @@ Sec. 4.1 "Non-Invertibility", Fig. 6, Tab. 4, Fig. 14):
    the known key's W+ code ``z_f``, and synthesize from
    ``[z(0:2), z_f(3:7), z(8:17)]``.
 2. ``train_mapper``: identity-disjoint k-fold pix2pix image-to-image mapper
-   trained on (protected, original) pairs (added in a follow-up step).
+   (Isola et al., CVPR 2017) trained on ``(protected, original)`` pairs so each
+   image is reconstructed solely by a model that never saw its identity.
 
 All returned image directories use the ``<dir>/<id>/<stem>.jpg`` layout so
 ``utils.fr_models.embed_folder`` can consume them directly.
@@ -23,17 +24,23 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import os.path as osp
 from pathlib import Path
+import random
 import re
 from typing import Any
 
 import numpy as np
 from PIL import Image
 import torch
+import torch.nn as nn
 import torch.nn.functional as F
+from torch.utils.data import DataLoader, Dataset
 from torchvision import transforms
+
+from utils.common import set_seed
 
 IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png")
 STYLEGAN2_NUM_LAYERS = 18
@@ -520,5 +527,569 @@ def latent_replacement(
     }
     with open(out_root / "meta.json", "w", encoding="utf-8") as f:
         json.dump(meta, f, indent=2)
+
+    return str(recon_root)
+
+
+# ── pix2pix mapper attack helpers & models ────────────────────────────────────
+
+_DEFAULT_MAPPER_HP: dict[str, Any] = {
+    "epochs": 20,
+    "batch_size": 8,
+    "lr": 2e-4,
+    "beta1": 0.5,
+    "lambda_l1": 100.0,
+    "image_size": 256,
+    "ngf": 64,
+    "ndf": 64,
+    "num_workers": 0,
+    "save_checkpoints": False,
+}
+
+
+def _resolve_original_root(original_root: str) -> Path:
+    """Resolve ``<dir>/<id>/<stem>.jpg`` root from ``original_root``.
+
+    Accepts either an aligned dataset root containing ``train/<id>/<stem>.jpg``
+    (spec Sec. 4.1) or a direct identity-organised folder ``<dir>/<id>/<stem>.jpg``.
+    """
+    root = Path(original_root)
+    if not root.is_dir():
+        raise FileNotFoundError(
+            f"Original dataset directory does not exist: {original_root}"
+        )
+    train_sub = root / "train"
+    if _has_image_subdirs(train_sub):
+        return train_sub
+    if _has_image_subdirs(root):
+        return root
+    raise ValueError(
+        f"No identity image folders (<id>/*.jpg) found under: {original_root}"
+    )
+
+
+def _pair_protected_and_original(
+    protected_root: Path,
+    original_root: Path,
+) -> list[tuple[str, str, Path, Path]]:
+    """Pair protected and original images strictly by ``(identity_id, stem)``."""
+    prot_entries = _list_identity_images(protected_root)
+    if not prot_entries:
+        raise ValueError(f"No protected images found under: {protected_root}")
+
+    orig_index: dict[tuple[str, str], Path] = {}
+    for id_name, stem, path in _list_identity_images(original_root):
+        orig_index[(id_name, stem)] = path
+
+    pairs: list[tuple[str, str, Path, Path]] = []
+    missing: list[str] = []
+    for id_name, stem, prot_path in prot_entries:
+        orig_path = orig_index.get((id_name, stem))
+        if orig_path is None:
+            missing.append(f"{id_name}/{stem}")
+        else:
+            pairs.append((id_name, stem, prot_path, orig_path))
+
+    if missing:
+        preview = ", ".join(missing[:5])
+        raise FileNotFoundError(
+            f"Missing {len(missing)} matching original image(s) in "
+            f"'{original_root}' (e.g. {preview})."
+        )
+    return pairs
+
+
+def split_identity_folds(
+    identities: list[str],
+    folds: int = 5,
+    seed: int = 42,
+) -> list[list[str]]:
+    """Partition unique identity IDs into ``folds`` disjoint, balanced folds.
+
+    Ensures zero identity overlap between training and validation splits for
+    the mapper inversion attack (FaceAnonyMixer Sec. 4.1, Tab. 4).
+
+    Args:
+        identities: Sequence of identity folder names (duplicates are ignored).
+        folds: Number of disjoint folds (must be ``>= 2`` and ``<=`` number of
+            unique identities).
+        seed: Random seed controlling the identity shuffle before round-robin
+            assignment.
+
+    Returns:
+        List of ``folds`` sorted lists of identity IDs whose union equals the
+        unique input identities and whose pairwise intersections are empty.
+    """
+    if not isinstance(folds, int) or isinstance(folds, bool) or folds < 2:
+        raise ValueError(f"folds must be an integer >= 2, got {folds!r}.")
+
+    unique_ids = sorted(set(identities))
+    if len(unique_ids) < folds:
+        raise ValueError(
+            f"Cannot split {len(unique_ids)} unique identities into {folds} "
+            f"disjoint folds (need at least {folds} identities)."
+        )
+
+    rng = random.Random(seed)
+    shuffled = list(unique_ids)
+    rng.shuffle(shuffled)
+
+    buckets: list[list[str]] = [[] for _ in range(folds)]
+    for idx, id_name in enumerate(shuffled):
+        buckets[idx % folds].append(id_name)
+    return [sorted(bucket) for bucket in buckets]
+
+
+class _UnetSkipConnectionBlock(nn.Module):
+    """Recursive U-Net block from pix2pix (Isola et al., CVPR 2017)."""
+
+    def __init__(
+        self,
+        outer_nc: int,
+        inner_nc: int,
+        input_nc: int | None = None,
+        submodule: nn.Module | None = None,
+        outermost: bool = False,
+        innermost: bool = False,
+        use_dropout: bool = False,
+    ) -> None:
+        super().__init__()
+        self.outermost = outermost
+        if input_nc is None:
+            input_nc = outer_nc
+
+        downconv = nn.Conv2d(
+            input_nc, inner_nc, kernel_size=4, stride=2, padding=1, bias=False
+        )
+        downrelu = nn.LeakyReLU(0.2, inplace=True)
+        downnorm = nn.InstanceNorm2d(inner_nc, affine=True)
+        uprelu = nn.ReLU(inplace=True)
+        upnorm = nn.InstanceNorm2d(outer_nc, affine=True)
+
+        if outermost:
+            upconv = nn.ConvTranspose2d(
+                inner_nc * 2, outer_nc, kernel_size=4, stride=2, padding=1
+            )
+            layers: list[nn.Module] = [downconv, submodule, uprelu, upconv, nn.Tanh()]  # type: ignore[list-item]
+        elif innermost:
+            upconv = nn.ConvTranspose2d(
+                inner_nc, outer_nc, kernel_size=4, stride=2, padding=1, bias=False
+            )
+            layers = [downrelu, downconv, uprelu, upconv, upnorm]
+        else:
+            upconv = nn.ConvTranspose2d(
+                inner_nc * 2, outer_nc, kernel_size=4, stride=2, padding=1, bias=False
+            )
+            layers = [downrelu, downconv, downnorm, submodule, uprelu, upconv, upnorm]  # type: ignore[list-item]
+            if use_dropout:
+                layers.append(nn.Dropout(0.5))
+
+        self.model = nn.Sequential(*layers)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        out = self.model(x)
+        if self.outermost:
+            return out
+        return torch.cat([x, out], dim=1)
+
+
+class _Pix2PixUNetGenerator(nn.Module):
+    """Pix2Pix U-Net generator mapping protected RGB faces to original RGB faces.
+
+    Uses ``InstanceNorm2d(affine=True)`` so training works reliably at any
+    batch size (including ``batch_size=1`` on small folds).
+    """
+
+    def __init__(
+        self,
+        in_channels: int = 3,
+        out_channels: int = 3,
+        image_size: int = 256,
+        ngf: int = 64,
+    ) -> None:
+        super().__init__()
+        if image_size < 32 or (image_size & (image_size - 1)) != 0:
+            raise ValueError(
+                f"image_size must be a power of 2 >= 32, got {image_size}."
+            )
+        num_downs = min(8, int(math.log2(image_size)))
+
+        block: nn.Module = _UnetSkipConnectionBlock(
+            ngf * 8, ngf * 8, innermost=True
+        )
+        for _ in range(num_downs - 5):
+            block = _UnetSkipConnectionBlock(
+                ngf * 8, ngf * 8, submodule=block, use_dropout=True
+            )
+        block = _UnetSkipConnectionBlock(ngf * 4, ngf * 8, submodule=block)
+        block = _UnetSkipConnectionBlock(ngf * 2, ngf * 4, submodule=block)
+        block = _UnetSkipConnectionBlock(ngf, ngf * 2, submodule=block)
+        self.model = _UnetSkipConnectionBlock(
+            out_channels,
+            ngf,
+            input_nc=in_channels,
+            submodule=block,
+            outermost=True,
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.model(x)
+
+
+class _PatchGANDiscriminator(nn.Module):
+    """Conditional PatchGAN discriminator (70x70 at ``image_size=256``)."""
+
+    def __init__(
+        self,
+        in_channels: int = 6,
+        image_size: int = 256,
+        ndf: int = 64,
+    ) -> None:
+        super().__init__()
+        n_layers = max(1, min(3, int(math.log2(image_size)) - 3))
+        layers: list[nn.Module] = [
+            nn.Conv2d(in_channels, ndf, kernel_size=4, stride=2, padding=1),
+            nn.LeakyReLU(0.2, inplace=True),
+        ]
+        nf_mult = 1
+        for n in range(1, n_layers):
+            nf_mult_prev = nf_mult
+            nf_mult = min(2 ** n, 8)
+            layers += [
+                nn.Conv2d(
+                    ndf * nf_mult_prev,
+                    ndf * nf_mult,
+                    kernel_size=4,
+                    stride=2,
+                    padding=1,
+                    bias=False,
+                ),
+                nn.InstanceNorm2d(ndf * nf_mult, affine=True),
+                nn.LeakyReLU(0.2, inplace=True),
+            ]
+
+        nf_mult_prev = nf_mult
+        nf_mult = min(2 ** n_layers, 8)
+        layers += [
+            nn.Conv2d(
+                ndf * nf_mult_prev,
+                ndf * nf_mult,
+                kernel_size=4,
+                stride=1,
+                padding=1,
+                bias=False,
+            ),
+            nn.InstanceNorm2d(ndf * nf_mult, affine=True),
+            nn.LeakyReLU(0.2, inplace=True),
+            nn.Conv2d(ndf * nf_mult, 1, kernel_size=4, stride=1, padding=1),
+        ]
+        self.model = nn.Sequential(*layers)
+
+    def forward(self, cond_img: torch.Tensor, target_img: torch.Tensor) -> torch.Tensor:
+        return self.model(torch.cat([cond_img, target_img], dim=1))
+
+
+def _init_pix2pix_weights(module: nn.Module) -> None:
+    """Initialize Conv/ConvTranspose weights with ``N(0, 0.02)`` (Isola et al.)."""
+    if isinstance(module, (nn.Conv2d, nn.ConvTranspose2d)):
+        nn.init.normal_(module.weight.data, 0.0, 0.02)
+        if module.bias is not None:
+            nn.init.constant_(module.bias.data, 0.0)
+
+
+class _PairedFaceDataset(Dataset):
+    """Dataset yielding ``(protected_tensor, original_tensor, id_name, stem)``."""
+
+    def __init__(
+        self,
+        pairs: list[tuple[str, str, Path, Path]],
+        image_size: int,
+    ) -> None:
+        self.pairs = pairs
+        self.transform = transforms.Compose([
+            transforms.Resize((image_size, image_size), antialias=True),
+            transforms.ToTensor(),
+            transforms.Normalize([0.5, 0.5, 0.5], [0.5, 0.5, 0.5]),
+        ])
+
+    def __len__(self) -> int:
+        return len(self.pairs)
+
+    def __getitem__(
+        self, idx: int
+    ) -> tuple[torch.Tensor, torch.Tensor, str, str]:
+        id_name, stem, prot_path, orig_path = self.pairs[idx]
+        with Image.open(prot_path) as im_p:
+            prot_t = self.transform(im_p.convert("RGB"))
+        with Image.open(orig_path) as im_o:
+            orig_t = self.transform(im_o.convert("RGB"))
+        return prot_t, orig_t, id_name, stem
+
+
+def _train_and_predict_fold(
+    fold_idx: int,
+    train_pairs: list[tuple[str, str, Path, Path]],
+    val_pairs: list[tuple[str, str, Path, Path]],
+    recon_root: Path,
+    device: str,
+    seed: int,
+    hp: dict[str, Any],
+    ckpt_dir: Path | None,
+) -> dict[str, Any]:
+    """Train a fresh pix2pix mapper on ``train_pairs`` and reconstruct ``val_pairs``."""
+    set_seed(seed + fold_idx)
+
+    image_size = int(hp["image_size"])
+    epochs = int(hp["epochs"])
+    batch_size = int(hp["batch_size"])
+    lr = float(hp["lr"])
+    beta1 = float(hp["beta1"])
+    lambda_l1 = float(hp["lambda_l1"])
+    ngf = int(hp["ngf"])
+    ndf = int(hp["ndf"])
+    num_workers = int(hp["num_workers"])
+
+    gen = _Pix2PixUNetGenerator(image_size=image_size, ngf=ngf).to(device)
+    disc = _PatchGANDiscriminator(image_size=image_size, ndf=ndf).to(device)
+    gen.apply(_init_pix2pix_weights)
+    disc.apply(_init_pix2pix_weights)
+
+    opt_g = torch.optim.Adam(gen.parameters(), lr=lr, betas=(beta1, 0.999))
+    opt_d = torch.optim.Adam(disc.parameters(), lr=lr, betas=(beta1, 0.999))
+    bce_loss = nn.BCEWithLogitsLoss()
+    l1_loss = nn.L1Loss()
+
+    train_ds = _PairedFaceDataset(train_pairs, image_size=image_size)
+    val_ds = _PairedFaceDataset(val_pairs, image_size=image_size)
+    train_gen = torch.Generator()
+    train_gen.manual_seed(seed + fold_idx)
+    train_loader = DataLoader(
+        train_ds,
+        batch_size=batch_size,
+        shuffle=True,
+        num_workers=num_workers,
+        generator=train_gen,
+    )
+    val_loader = DataLoader(
+        val_ds,
+        batch_size=batch_size,
+        shuffle=False,
+        num_workers=num_workers,
+    )
+
+    last_g_loss = 0.0
+    last_d_loss = 0.0
+    last_l1_loss = 0.0
+
+    gen.train()
+    disc.train()
+    for _ in range(epochs):
+        epoch_g = 0.0
+        epoch_d = 0.0
+        epoch_l1 = 0.0
+        n_batches = 0
+        for prot_b, orig_b, _, _ in train_loader:
+            prot_b = prot_b.to(device)
+            orig_b = orig_b.to(device)
+
+            # 1) Update discriminator D
+            opt_d.zero_grad()
+            fake_b = gen(prot_b)
+            pred_real = disc(prot_b, orig_b)
+            pred_fake = disc(prot_b, fake_b.detach())
+            loss_d_real = bce_loss(pred_real, torch.ones_like(pred_real))
+            loss_d_fake = bce_loss(pred_fake, torch.zeros_like(pred_fake))
+            loss_d = 0.5 * (loss_d_real + loss_d_fake)
+            loss_d.backward()
+            opt_d.step()
+
+            # 2) Update generator G: adversarial + lambda_l1 * L1
+            opt_g.zero_grad()
+            pred_fake_for_g = disc(prot_b, fake_b)
+            loss_g_gan = bce_loss(pred_fake_for_g, torch.ones_like(pred_fake_for_g))
+            loss_g_l1 = l1_loss(fake_b, orig_b)
+            loss_g = loss_g_gan + lambda_l1 * loss_g_l1
+            loss_g.backward()
+            opt_g.step()
+
+            epoch_g += float(loss_g.item())
+            epoch_d += float(loss_d.item())
+            epoch_l1 += float(loss_g_l1.item())
+            n_batches += 1
+
+        if n_batches > 0:
+            last_g_loss = epoch_g / n_batches
+            last_d_loss = epoch_d / n_batches
+            last_l1_loss = epoch_l1 / n_batches
+
+    if ckpt_dir is not None:
+        ckpt_dir.mkdir(parents=True, exist_ok=True)
+        torch.save(gen.state_dict(), ckpt_dir / f"fold_{fold_idx}_generator.pt")
+
+    # Out-of-fold inference on held-out identities ONLY
+    gen.eval()
+    written = 0
+    with torch.no_grad():
+        for prot_b, _, id_names, stems in val_loader:
+            preds = gen(prot_b.to(device)).cpu()
+            for pred_t, id_name, stem in zip(preds, id_names, stems):
+                id_out_dir = recon_root / id_name
+                id_out_dir.mkdir(parents=True, exist_ok=True)
+                _tensor_to_pil(pred_t, adaptive=False).save(
+                    id_out_dir / f"{stem}.jpg", "JPEG", quality=95, subsampling=0
+                )
+                written += 1
+
+    return {
+        "fold": fold_idx,
+        "num_train_images": len(train_pairs),
+        "num_val_images": len(val_pairs),
+        "written_images": written,
+        "final_g_loss": last_g_loss,
+        "final_d_loss": last_d_loss,
+        "final_l1_loss": last_l1_loss,
+    }
+
+
+# ── public API: train_mapper ──────────────────────────────────────────────────
+
+def train_mapper(
+    protected_dir: str,
+    original_root: str,
+    out_dir: str,
+    folds: int = 5,
+    seed: int = 42,
+    **hp: Any,
+) -> str:
+    """Train identity-disjoint k-fold pix2pix mappers to invert protected faces (E11).
+
+    Implements the learned image-to-image translation attack from FaceAnonyMixer
+    Sec. 4.1 ("Non-Invertibility", Tab. 4, Fig. 6, Fig. 14, citing Isola et al.
+    CVPR 2017 pix2pix). Identities are partitioned into ``folds`` disjoint
+    groups; for each fold, a fresh conditional U-Net + PatchGAN mapper is
+    trained exclusively on the other ``folds - 1`` folds and evaluated on the
+    held-out identities so no image is ever reconstructed by a model that saw
+    that person during training.
+
+    Args:
+        protected_dir: Directory containing protected images, either an
+            experiment directory (``experiments/<hash>`` with ``data/<id>/``)
+            or a direct ``<dir>/<id>/<stem>.jpg`` folder.
+        original_root: Directory containing aligned original images, either a
+            dataset root with ``train/<id>/<stem>.jpg`` or a direct
+            ``<dir>/<id>/<stem>.jpg`` folder.
+        out_dir: Output root directory. Out-of-fold reconstructed images are
+            written to ``<out_dir>/reconstructed/<id>/<stem>.jpg``, and fold
+            assignments + training summaries to ``<out_dir>/folds.json``.
+        folds: Number of identity-disjoint folds (default: ``5``).
+        seed: Random seed for fold splitting, weight initialization, and batch
+            shuffling (default: ``42``).
+        **hp: Optional pix2pix hyperparameters overriding defaults:
+            ``epochs`` (20), ``batch_size`` (8), ``lr`` (2e-4), ``beta1`` (0.5),
+            ``lambda_l1`` (100.0), ``image_size`` (256, power of 2 >= 32),
+            ``ngf`` (64), ``ndf`` (64), ``num_workers`` (0),
+            ``save_checkpoints`` (False).
+
+    Returns:
+        Path to ``<out_dir>/reconstructed`` containing ``<id>/<stem>.jpg``
+        files ready for ``utils.fr_models.embed_folder``.
+    """
+    unknown_keys = set(hp.keys()) - set(_DEFAULT_MAPPER_HP.keys())
+    if unknown_keys:
+        raise TypeError(
+            f"Unexpected hyperparameter(s) for train_mapper: "
+            f"{sorted(unknown_keys)}. Allowed: {sorted(_DEFAULT_MAPPER_HP.keys())}."
+        )
+
+    cfg = {**_DEFAULT_MAPPER_HP, **hp}
+    if int(cfg["epochs"]) < 1:
+        raise ValueError(f"epochs must be >= 1, got {cfg['epochs']!r}.")
+    if int(cfg["batch_size"]) < 1:
+        raise ValueError(f"batch_size must be >= 1, got {cfg['batch_size']!r}.")
+    if float(cfg["lr"]) <= 0:
+        raise ValueError(f"lr must be > 0, got {cfg['lr']!r}.")
+    if float(cfg["lambda_l1"]) < 0:
+        raise ValueError(f"lambda_l1 must be >= 0, got {cfg['lambda_l1']!r}.")
+    image_size = int(cfg["image_size"])
+    if image_size < 32 or (image_size & (image_size - 1)) != 0:
+        raise ValueError(
+            f"image_size must be a power of 2 >= 32, got {image_size}."
+        )
+
+    prot_root = _resolve_protected_root(protected_dir)
+    orig_root = _resolve_original_root(original_root)
+    pairs = _pair_protected_and_original(prot_root, orig_root)
+
+    all_ids = sorted({id_name for id_name, _, _, _ in pairs})
+    fold_splits = split_identity_folds(all_ids, folds=folds, seed=seed)
+
+    # Sanity check: folds cover all identities with zero overlap.
+    seen_ids: set[str] = set()
+    for fold_ids in fold_splits:
+        fold_set = set(fold_ids)
+        if not seen_ids.isdisjoint(fold_set):
+            raise AssertionError("Identity leakage detected across folds.")
+        seen_ids.update(fold_set)
+    if seen_ids != set(all_ids):
+        raise AssertionError("Fold union does not match full identity set.")
+
+    set_seed(seed)
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+
+    out_root = Path(out_dir)
+    recon_root = out_root / "reconstructed"
+    recon_root.mkdir(parents=True, exist_ok=True)
+    ckpt_dir = (out_root / "checkpoints") if cfg["save_checkpoints"] else None
+
+    fold_records: list[dict[str, Any]] = []
+    total_written = 0
+
+    for fold_idx, val_id_list in enumerate(fold_splits):
+        val_id_set = set(val_id_list)
+        train_pairs = [p for p in pairs if p[0] not in val_id_set]
+        val_pairs = [p for p in pairs if p[0] in val_id_set]
+
+        train_id_set = {p[0] for p in train_pairs}
+        if not train_id_set.isdisjoint(val_id_set):
+            raise AssertionError(
+                f"Fold {fold_idx}: train and val identities overlap."
+            )
+
+        summary = _train_and_predict_fold(
+            fold_idx=fold_idx,
+            train_pairs=train_pairs,
+            val_pairs=val_pairs,
+            recon_root=recon_root,
+            device=device,
+            seed=seed,
+            hp=cfg,
+            ckpt_dir=ckpt_dir,
+        )
+        summary["val_identities"] = val_id_list
+        summary["num_train_identities"] = len(train_id_set)
+        fold_records.append(summary)
+        total_written += summary["written_images"]
+
+    if total_written != len(pairs):
+        raise RuntimeError(
+            f"Expected {len(pairs)} out-of-fold reconstructed images, "
+            f"wrote {total_written}."
+        )
+
+    folds_meta = {
+        "attack": "train_mapper",
+        "protected_dir": str(protected_dir),
+        "original_root": str(original_root),
+        "reconstructed_dir": str(recon_root),
+        "folds": folds,
+        "seed": seed,
+        "hp": cfg,
+        "num_identities": len(all_ids),
+        "num_images": total_written,
+        "fold_identities": fold_splits,
+        "fold_summaries": fold_records,
+    }
+    with open(out_root / "folds.json", "w", encoding="utf-8") as f:
+        json.dump(folds_meta, f, indent=2)
 
     return str(recon_root)
