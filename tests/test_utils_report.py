@@ -15,6 +15,7 @@ from unittest.mock import create_autospec
 import zlib
 
 import matplotlib
+import matplotlib.figure
 
 matplotlib.use("Agg")
 
@@ -286,6 +287,7 @@ class _Colab:
         self.face_errors = 0
         monkeypatch.chdir(root)
         monkeypatch.setattr(sys, "path", list(sys.path))
+        monkeypatch.setattr(matplotlib.figure.Figure, "savefig", lambda *args, **kwargs: None)
         for name in ("KAGGLE_USERNAME", "KAGGLE_KEY", "TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD"):
             monkeypatch.setenv(name, "")
         monkeypatch.setattr(os, "symlink", lambda src, dst, **kw: os.makedirs(dst, exist_ok=True))
@@ -478,11 +480,52 @@ def test_experiment_notebooks_stop_without_previous_results(colab):
         colab.run("01_single_key.ipynb")
 
 
+@pytest.mark.filterwarnings("ignore:Number of impostor pairs")
 @pytest.mark.parametrize("scope", ["subset", "full"])
-def test_single_key_notebook_runs_all_experiments(colab, scope):
+def test_all_notebooks_run_in_order(colab, scope):
     colab.run("00_prepare.ipynb", scope)
-    colab.run("01_single_key.ipynb", scope)
+    with pytest.raises(FileNotFoundError, match="01_single_key.ipynb"):
+        colab.run("02_multi_key.ipynb", scope)
+    for notebook in ("01_single_key", "02_multi_key", "03_ablation", "04_inversion_attack"):
+        colab.run(f"{notebook}.ipynb", scope)
+        plt.close("all")
+
     saved = {p.name.split("_")[0] for p in Path("experiments/results").glob("E*.json")}
-    assert saved == {"E1", "E3", "E4"}
-    # Key 1 per dataset; the shared-key run of E3 is limited to the subset.
-    assert len(colab.protected) == (4 if scope == "subset" else 2)
+    expected = {"E1", "E3", "E4", "E5", "E6", "E8-E10", "E11a", "E11b"}
+    assert saved == (expected | {"E7"} if scope == "subset" else expected)
+
+    # Every protected set: (dataset, key seed, key mode, lambda_id, lambda_attr, lambda_consistency).
+    configs = {
+        (
+            c["variant"].split("-")[0],
+            int(c["key_map"].split("_seed")[1].split(".")[0]),
+            "shared" if "_shared_" in c["key_map"] else "per_identity",
+            c["lambda_id"],
+            c["lambda_attr"],
+            c["lambda_consistency"],
+        )
+        for c in colab.protected
+    }
+    datasets = ("celebahq", "vggface2")
+    full = {(ds, key, "per_identity", 10.0, 0.15, 10.0) for ds in datasets for key in (42, 43)}
+    full.add(("celebahq", 42, "per_identity", 10.0, 0.15, 0))  # E8
+    if scope == "subset":
+        full |= {(ds, 42, "shared", 10.0, 0.15, 10.0) for ds in datasets}  # E3
+        full |= {("celebahq", key, "per_identity", 10.0, 0.15, 10.0) for key in (44, 45, 46)}  # E7
+        full.add(("celebahq", 42, "per_identity", 10.0, 0, 10.0))  # E9
+        full.add(("celebahq", 42, "per_identity", 0, 0.15, 10.0))  # E10
+    assert configs == full
+    assert all(c["seed"] == 42 and c["epochs"] == 50 and c["lr"] == 0.01 for c in colab.protected)
+
+    # One cache file per (folder, model): originals, thresholds, protected sets, and two attacks.
+    assert len(set(colab.caches.values())) == len(colab.caches)
+
+
+def test_all_notebooks_exist():
+    assert [p.name for p in NOTEBOOKS] == [
+        "00_prepare.ipynb",
+        "01_single_key.ipynb",
+        "02_multi_key.ipynb",
+        "03_ablation.ipynb",
+        "04_inversion_attack.ipynb",
+    ]
