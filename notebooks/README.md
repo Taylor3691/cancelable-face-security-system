@@ -28,7 +28,8 @@ Notebook chỉ gọi hàm; phần cài đặt nằm trong `Source/utils/`.
 
 ### Mỗi lần chạy
 
-1. Mở notebook trên Colab, chọn runtime GPU **T4**.
+1. Mở notebook trên Colab, chọn runtime GPU **A100** (cần Colab Pro). Dùng cùng loại GPU cho cả năm notebook. Nếu đổi loại
+   GPU, đổi `DRIVE_ROOT` ở cả năm notebook sang thư mục mới rồi chạy lại từ 00, để không dùng lẫn latent cũ.
 2. Sửa cell tham số nếu cần, rồi chạy lần lượt từ trên xuống. Thứ tự: 00, 01, sau đó 02, 03, 04 theo thứ tự bất kỳ.
 3. Khi Colab ngắt, mở lại và chạy từ đầu notebook. Latent, ảnh bảo vệ và embedding đã xong được dùng lại từ Drive.
 4. Xóa output trước khi commit, vì output có ảnh khuôn mặt (**Edit → Clear all outputs**).
@@ -80,7 +81,7 @@ Dữ liệu thô giải nén ở ổ cục bộ của Colab và mất khi ngắt
 
 | Mục | Giá trị |
 |---|---|
-| GPU | Colab T4, 1 GPU (bài báo dùng A100 40GB) |
+| GPU | Colab A100, 1 GPU, cùng loại với bài báo (A100 40GB). Dung lượng VRAM thực tế do `print_env()` in ra |
 | Python, PyTorch, CUDA trên Colab | Chưa chạy. `print_env()` in ra và `save_run()` ghi vào từng file JSON |
 | `pytorch-fid` | 0.3.0 |
 | `face-alignment` | 1.5.0 |
@@ -126,7 +127,6 @@ Chỉ đổi khóa bằng `key_seed`, không đổi `SEED`.
 
 | Thay đổi | Lý do |
 |---|---|
-| T4 thay cho A100 40GB | Quy định của nhóm |
 | Inversion 0 bước (chỉ e4e); code gốc chạy 150 | Bài chỉ mô tả e4e. Có so với 150 bước trên subset |
 | Căn chỉnh VGGFace2 trước khi bảo vệ | Code gốc đọc lại ảnh thô trong hàm loss nên vùng mặt bị lệch |
 | Fake pool 2.000 thay cho 60.000, tắt trích đặc trưng | Ghép khóa ngẫu nhiên, chỉ cần ít nhất 307 khuôn mặt |
@@ -149,7 +149,7 @@ Số của bài báo nằm trong bảng của từng notebook, ở cột "Bài b
 
 | Thực nghiệm | Subset | Full |
 |---|---|---|
-| Giây mỗi lượt, VRAM đỉnh (T4) | Chưa chạy | – |
+| Giây mỗi lượt, VRAM đỉnh (A100) | Chưa chạy | – |
 | E1 – PSR, Tab. 1 | Chưa chạy | Chưa chạy |
 | E2 – Face++, Tab. 3 | Không chạy | Không chạy |
 | E3 – EER, AUC, Tab. 5 | Chưa chạy | Chưa chạy |
