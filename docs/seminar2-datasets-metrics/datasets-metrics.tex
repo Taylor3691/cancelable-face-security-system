@@ -25,4 +25,23 @@
 {\sffamily\bfseries\LARGE Bộ dữ liệu và độ đo đánh giá FaceAnonyMixer\par}
 \medskip
 Khi thay khóa, hai ảnh bảo vệ của cùng một người cần khó liên kết với nhau. Khi giữ khóa, hai lần chụp khác nhau vẫn cần xác thực được. Báo cáo này xác định dữ liệu và các phép so khớp cần thiết để kiểm tra đồng thời hai yêu cầu đó.
+\heading{1. Hai bộ dữ liệu gốc}
+\begin{tabularx}{\linewidth}{@{}p{29mm}YY@{}}
+\toprule
+Đặc điểm & \textbf{CelebA-HQ} \cite{hq,kim} & \textbf{VGGFace2} \cite{cao,oxford}\\
+\midrule
+Nguồn & Karras và cộng sự chọn và xử lý ảnh từ CelebA. & Cao và cộng sự thu thập từ Google Images, lọc và kiểm tra nhãn.\\
+Quy mô & 30.000 ảnh, 6.217 danh tính theo thống kê của Kim và cộng sự trên CelebAMask-HQ. & 3.311.286 ảnh, 9.131 danh tính.\\
+Ảnh & Ảnh vuông $1024\times1024$, đã căn chỉnh và tăng độ phân giải. & Ảnh cắt rộng quanh mặt, kích thước thay đổi.\\
+Chia tập & Có thể ánh xạ về phân hoạch CelebA bằng tên ảnh gốc. Cần kiểm tra lại danh tính cho bài toán xác thực. & Huấn luyện gồm 3.141.890 ảnh của 8.631 người. Kiểm thử gồm 169.396 ảnh của 500 người khác.\\
+\bottomrule
+\end{tabularx}
+
+\topic{Vì sao cần cả hai bộ?}
+CelebA-HQ giúp quan sát tác động của phép biến đổi lên ảnh chân dung đã chuẩn hóa. VGGFace2 có nhiều lần chụp cùng người ở các độ tuổi, góc nhìn và điều kiện chiếu sáng khác nhau. So sánh trên từng bộ cho biết khả năng xác thực sau bảo vệ có duy trì khi điều kiện chụp thay đổi hay không.
+
+\topic{Nguồn và điều kiện sử dụng}
+Mã chuẩn bị dữ liệu lấy ảnh từ thư mục \texttt{CelebA-HQ-img} của CelebAMask-HQ. Kích thước $512\times512$ được mô tả cho mặt nạ phân vùng. Ảnh khuôn mặt và mặt nạ cần được kiểm kê riêng. Thỏa thuận CelebAMask-HQ giới hạn mục đích ở nghiên cứu phi thương mại và chỉ cho phép sao chép nội bộ tại cùng một cơ sở trong cùng tổ chức \cite{mask}. Nhãn danh tính gốc do nhóm CelebA cung cấp theo yêu cầu \cite{celeba}.
+
+Oxford đã gỡ liên kết tải VGGFace2 \cite{oxford}. Trang giới thiệu hiện tại chưa cung cấp đủ căn cứ để xác nhận quyền phân phối lại ảnh. Nhóm cần đối chiếu điều khoản của bản dữ liệu nhận được trước khi chia sẻ.
 \end{document}
