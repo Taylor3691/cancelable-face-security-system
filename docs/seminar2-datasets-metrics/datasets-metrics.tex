@@ -44,4 +44,31 @@ CelebA-HQ giúp quan sát tác động của phép biến đổi lên ảnh châ
 Mã chuẩn bị dữ liệu lấy ảnh từ thư mục \texttt{CelebA-HQ-img} của CelebAMask-HQ. Kích thước $512\times512$ được mô tả cho mặt nạ phân vùng. Ảnh khuôn mặt và mặt nạ cần được kiểm kê riêng. Thỏa thuận CelebAMask-HQ giới hạn mục đích ở nghiên cứu phi thương mại và chỉ cho phép sao chép nội bộ tại cùng một cơ sở trong cùng tổ chức \cite{mask}. Nhãn danh tính gốc do nhóm CelebA cung cấp theo yêu cầu \cite{celeba}.
 
 Oxford đã gỡ liên kết tải VGGFace2 \cite{oxford}. Trang giới thiệu hiện tại chưa cung cấp đủ căn cứ để xác nhận quyền phân phối lại ảnh. Nhóm cần đối chiếu điều khoản của bản dữ liệu nhận được trước khi chia sẻ.
+\newpage
+\heading{2. Từ dữ liệu gốc đến tập đánh giá}
+\topic{Quy mô công bố và cách lấy mẫu}
+FaceAnonyMixer \cite{fam} dùng hai tập kiểm thử nhỏ hơn nhiều so với dữ liệu gốc. Khi tái lập, cùng số ảnh vẫn có thể cho kết quả khác nếu thay đổi danh tính hoặc lần chụp.
+
+\begin{tabularx}{\linewidth}{@{}p{26mm}YY@{}}
+\toprule
+ & \textbf{Bài báo, mục 4.1} & \textbf{Mã của nhóm, chế độ \texttt{paper}} \cite{code}\\
+\midrule
+CelebA-HQ & 1.215 ảnh của 307 người, theo giao thức của Na và cộng sự \cite{na}. &
+Sắp theo chỉ số ảnh HQ, ánh xạ về tên ảnh CelebA rồi tra nhãn người. Với mỗi người có $n\ge15$ ảnh, giữ $n-\lfloor0{,}8n\rfloor$ ảnh cuối.\\
+VGGFace2 & 1.500 ảnh. Tác giả nhắc đến cùng các danh tính nhưng không kèm danh sách hay bảng ánh xạ giữa hai bộ. &
+Mặc định chọn ngẫu nhiên 300 người, mỗi người 5 ảnh, seed 42. Khi có đủ ảnh, tổng là 1.500.\\
+\bottomrule
+\end{tabularx}
+
+Báo cáo Seminar 1 của nhóm diễn giải tập VGGFace2 là cùng 307 người với CelebA-HQ. Con số này cần danh sách đối chiếu để xác nhận. Việc lấy ngẫu nhiên 300 người trong mã chỉ tái tạo quy mô ảnh. Vì vậy nhóm sẽ trình bày kết quả riêng cho từng bộ.
+
+\topic{Kích thước ảnh ở từng công đoạn}
+Bài báo mô tả phát hiện, căn chỉnh và cắt mặt bằng MTCNN trước khi đánh giá nhận dạng \cite{fam}. Tác giả chưa nêu kích thước đầu ra của bước này. Trong kho của nhóm, quy trình nghịch đảo ảnh có các bước sau \cite{code}.
+
+\begin{enumerate}
+\item \texttt{prepare\_dataset.py} tổ chức ảnh theo danh tính bằng thao tác sao chép hoặc di chuyển, giữ nguyên kích thước tệp ảnh nguồn.
+\item \texttt{FaceAligner} dùng bộ phát hiện SFD và các điểm mốc để căn chỉnh về $256\times256$. Khi không căn chỉnh được, mã có nhánh cắt giữa và đổi kích thước.
+\item \texttt{invert.py} đưa ảnh $256\times256$ vào bộ mã hóa. Mô hình sinh StyleGAN2-FFHQ được cấu hình ở $1024\times1024$.
+\end{enumerate}
+Khi báo cáo kết quả cần ghi riêng số ảnh phải dùng nhánh dự phòng. Sai lệch căn chỉnh có thể làm giảm điểm tương đồng ngay cả trước khi áp dụng bảo vệ.
 \end{document}
