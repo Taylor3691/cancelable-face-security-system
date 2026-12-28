@@ -147,4 +147,60 @@ Chất lượng ảnh & So sánh phân phối đặc trưng ảnh thật và ả
 Ở FMR $0{,}1\%$, Bảng 1 của bài báo ghi PSR ẩn danh trên CelebA-HQ đạt $99{,}51\%$ với FaceNet nhưng chỉ $46{,}83\%$ với MobileFace. Mức chênh $52{,}68$ điểm phần trăm cho thấy cần báo cáo từng bộ nhận dạng. Đây cũng là hạn chế nhóm đã nêu ở Seminar 1.
 
 Một phép biến đổi tạo ra khuôn mặt ngẫu nhiên cho từng ảnh có thể đạt PSR cao nhưng khiến cùng một người bị từ chối khi xác thực lại. Do đó nhóm chọn PSR cho bảo vệ và đo song song hiệu năng xác thực trước và sau biến đổi. Các kết quả trên là số liệu của tác giả \cite{fam}.
+\newpage
+\heading{6. Độ đo nhóm chọn và cách tính}
+\topic{Xác thực với cùng khóa}
+Với hai vector đặc trưng khác không $u,v$, nhóm dùng điểm cosine $s=u^\top v/(\|u\|_2\|v\|_2)$ và chấp nhận khi $s\ge\tau$. Gọi $G,I$ là các tập cặp genuine và impostor, $s_j$ là điểm của cặp $j$ và $\mathbf{1}$ là hàm chỉ báo. Theo cách đánh giá ở mức so khớp \cite{hb},
+\begin{align*}
+ \mathrm{FMR}(\tau)&=\frac{1}{|I|}\sum_{j\in I}\mathbf{1}[s_j\ge\tau],&
+ \mathrm{FNMR}(\tau)&=\frac{1}{|G|}\sum_{j\in G}\mathbf{1}[s_j<\tau],\\
+ \mathrm{TAR}(\tau)&=1-\mathrm{FNMR}(\tau). &&
+\end{align*}
+FMR đo tỷ lệ nhận nhầm người khác. FNMR đo tỷ lệ bỏ sót người thật. TAR cho biết tỷ lệ người thật được chấp nhận trên các cặp hợp lệ. Nếu có lỗi thu nhận hoặc đăng ký, nhóm báo cáo riêng tỷ lệ lỗi trên tổng số lần thử ở từng bước.
+
+\textbf{ROC, AUC và EER.} Quét ngưỡng cho đường ROC có hoành độ FMR và tung độ TAR. Với $x$ là FMR, $\mathrm{AUC}=\int_0^1\mathrm{TAR}(x)\,dx$ được tính bằng quy tắc hình thang. EER là giá trị chung khi FMR bằng FNMR, nội suy tuyến tính qua hai điểm kề nhau nếu cần. AUC càng lớn và EER càng nhỏ thì hai loại cặp càng dễ phân biệt. Hai đại lượng này giúp đối chiếu Bảng 5 của bài báo. Ngưỡng tại EER chỉ dùng để mô tả đường cong.
+
+\topic{Chọn ngưỡng trên validation}
+Với từng bộ dữ liệu và bộ nhận dạng, chọn ngưỡng nhỏ nhất trong các điểm impostor validation phân biệt và $+\infty$ sao cho $\mathrm{FMR}_{val}\le\alpha$. Giữ nguyên ngưỡng đó khi tính $\mathrm{TAR}_{test}(\tau_\alpha)$ và báo cáo kèm $\mathrm{FMR}_{test}(\tau_\alpha)$ thực đạt. Hiệu chỉnh theo từng miền ảnh cho xác thực gốc và xác thực đã bảo vệ.
+
+Nhóm chọn $\alpha=0{,}1\%$ làm mức chính, $0{,}01\%$ làm mức bổ sung. Với 497.500 cặp impostor validation VGGFace2, mức $0{,}001\%$ cho phép tối đa 4 lần khớp nhầm. Một thay đổi nhỏ ở đuôi phân phối có thể làm dịch ngưỡng đáng kể. Vì vậy chỉ báo cáo mức này để tham khảo cùng số lỗi thực tế. Các cặp dùng chung ảnh có thể phụ thuộc nhau.
+
+\newpage
+\heading{7. Đánh giá khả năng bảo vệ}
+\topic{Tỷ lệ bảo vệ thành công tại FMR mục tiêu}
+Gọi $P$ là tập cặp cần tránh khớp. Tại ngưỡng đã cố định từ validation, nhóm tính
+\[
+ \mathrm{PSR}_{P}@\alpha=\frac{100}{|P|}\sum_{j\in P}\mathbf{1}[s_j<\tau_\alpha]\quad(\%).
+\]
+Với phép bảo vệ $B_k$ theo khóa $k$, nhóm báo cáo riêng hai kết quả chính.
+\begin{itemize}
+\item \textbf{Ẩn danh.} Dùng cặp $(x,B_k(x))$ và ngưỡng từ cặp impostor ảnh gốc. PSR cao nghĩa là ít ảnh bảo vệ bị nhận ra qua danh tính gốc.
+\item \textbf{Không liên kết.} Dùng cặp $(B_k(x),B_{k'}(x))$ với $k\ne k'$ và ngưỡng từ ảnh bảo vệ khác người qua hai khóa trên validation. PSR cao nghĩa là khó liên kết cùng ảnh qua hai lần cấp khóa.
+\end{itemize}
+Với mỗi cặp khóa, mỗi ảnh test hợp lệ đóng góp một cặp cho phép đo khác khóa. Cùng công thức PSR được tác giả áp dụng cho cặp ảnh gốc và ảnh tái tạo khi đo khả năng chống đảo ngược. Hai phép đo nhóm chọn ở trên chỉ đánh giá ẩn danh và liên kết.
+
+\topic{Hai độ đo bổ sung}
+\textbf{Khả năng liên kết trên toàn miền điểm.} Theo Gómez-Barrero và cộng sự \cite{gb}, gọi $p_m,p_n$ là mật độ điểm qua hai khóa của cặp cùng người và khác người. Với xác suất tiên nghiệm bằng nhau, nhóm dùng
+\[
+ D_{\leftrightarrow}^{\mathrm{sys}}=\int p_m(s)
+ \max\!\left(0,\frac{p_m(s)-p_n(s)}{p_m(s)+p_n(s)}\right)\,ds .
+\]
+Ước lượng hai mật độ bằng cùng các khoảng điểm, bỏ khoảng rỗng ở cả hai phân phối. Chỉ số gần 0 cho thấy khó liên kết qua điểm so khớp. Chỉ số này bổ sung cho PSR vốn phụ thuộc một ngưỡng.
+
+\textbf{Chất lượng ảnh.} Với trung bình $\mu$ và hiệp phương sai $\Sigma$ của đặc trưng Inception trên ảnh gốc $r$ và ảnh bảo vệ $p$, nhóm dùng \cite{fid}
+\[
+ \mathrm{FID}=\|\mu_r-\mu_p\|_2^2+
+ \operatorname{tr}\!\left(\Sigma_r+\Sigma_p-
+ 2(\Sigma_r^{1/2}\Sigma_p\Sigma_r^{1/2})^{1/2}\right).
+\]
+FID thấp cho thấy hai phân phối gần nhau. Để so sánh công bằng, dùng cùng số mẫu và tiền xử lý. Với tập nhỏ, FID chỉ là chỉ báo bổ trợ.
+
+\textbf{Kết luận.} Đối chiếu PSR với TAR tại mức FMR đã chọn giúp phát hiện trường hợp tăng khả năng ẩn danh nhưng làm giảm xác thực. Báo cáo từng mô hình trên từng bộ dữ liệu sẽ cho thấy mức đánh đổi này rõ hơn số trung bình.
+\newpage
+\begingroup
+\small
+\urlstyle{same}
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+\endgroup
 \end{document}
