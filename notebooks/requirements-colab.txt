@@ -1,0 +1,8 @@
+# Gói cài thêm trên Colab. Không ghim torch, torchvision, numpy: dùng bản có sẵn.
+# facenet-pytorch cài riêng bằng --no-deps vì nó ghim torch cũ:
+#   pip install --no-deps facenet-pytorch==2.6.0
+pytorch-fid==0.3.0
+gdown>=5.2,<6
+face-alignment==1.5.0
+lpips==0.1.4
+clip @ git+https://github.com/openai/CLIP.git@d05afc436d78f1c48dc0dbf8e5980a9d471f35f6
