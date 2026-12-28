@@ -1,0 +1,28 @@
+% !TeX program = xelatex
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=22mm,headheight=16pt]{geometry}
+\usepackage{fontspec}
+\setmainfont{Times New Roman}
+\setsansfont{Arial}
+\usepackage{amsmath,amssymb,booktabs,tabularx,array,xcolor,fancyhdr}
+\definecolor{accent}{HTML}{006560}
+\usepackage[unicode,colorlinks=true,allcolors=accent]{hyperref}
+\hypersetup{pdftitle={FaceAnonyMixer – Bộ dữ liệu và độ đo đánh giá},pdfauthor={Nhóm 9}}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\sffamily\small NHÓM 9 \quad / \quad SINH TRẮC HỌC}
+\fancyhead[R]{\sffamily\small Seminar 2 \quad • \quad FaceAnonyMixer}
+\fancyfoot[R]{\sffamily\small\thepage}
+\renewcommand{\refname}{Tài liệu tham khảo}
+\renewcommand{\arraystretch}{1.25}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\emergencystretch}{2em}
+\newcommand{\heading}[1]{\section*{\sffamily\color{accent}#1}}
+\newcommand{\topic}[1]{\subsection*{\sffamily #1}}
+\begin{document}
+{\sffamily\bfseries\LARGE Bộ dữ liệu và độ đo đánh giá FaceAnonyMixer\par}
+\medskip
+Khi thay khóa, hai ảnh bảo vệ của cùng một người cần khó liên kết với nhau. Khi giữ khóa, hai lần chụp khác nhau vẫn cần xác thực được. Báo cáo này xác định dữ liệu và các phép so khớp cần thiết để kiểm tra đồng thời hai yêu cầu đó.
+\end{document}
