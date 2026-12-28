@@ -34,12 +34,14 @@ Tạo bộ notebook Colab chạy lại các thực nghiệm của bài FaceAnony
 |---|---|---|
 | B1 | `pair_unique.py` ghi cùng tên map dù đổi `--seed`. `anon_exp_dir` băm theo tham số, không theo nội dung map. Khóa 2 trùng thư mục khóa 1, mọi ảnh bị bỏ qua, không báo lỗi. | Tên map chứa mode và seed khóa. Map phải nằm **trong** thư mục fake pool, vì code lấy `dirname(map)` làm gốc pool. |
 | B2 | `invert.py` ghi vào `datasets/inv_pivot/<dataset>/` và bỏ qua latent đã có. Đổi số bước hoặc đổi ảnh vẫn nhận latent cũ. | Mỗi cấu hình dùng một **tên biến thể dataset** riêng (4.1). |
-| B3 | `anonymize.py` đọc lại ảnh trong dataset root chứ không dùng ảnh đã căn chỉnh của `invert.py`; ArcFace lại cắt vùng mặt cố định. VGGFace2 vì vậy bị lệch. | Sau inversion, dựng root mới từ `aligned/<stem>_aligned.jpg`, rồi trỏ biến thể sang root đó. Không căn chỉnh hai lần. |
+| B3 | `anonymize.py` đọc lại ảnh trong dataset root chứ không dùng ảnh đã căn chỉnh của `invert.py`; ArcFace lại cắt vùng mặt cố định. VGGFace2 vì vậy bị lệch. | Sau inversion, dựng root mới từ `aligned/<stem>_aligned.jpg`, rồi trỏ biến thể sang root đó. Không căn chỉnh hai lần. Chỉ đăng ký biến thể sau khi inversion xong, không bao giờ trỏ nó vào ảnh thô. **Ngoại lệ E11:** `invert.py` luôn căn chỉnh, nên không dùng nó cho ảnh đã bảo vệ; T6 đưa thẳng ảnh vào encoder e4e. |
 | B4 | `create_fake_dataset.py` xóa thư mục output nếu đã có, kéo theo cả các map bên trong. | Kiểm tra pool trước; đã đủ thì không gọi lại. |
 | B5 | `create_fake_dataset.py` và `anonymize.py` không cố định seed. | Gọi `set_seed` ngay trước mỗi lần chạy. |
 | B6 | `anonymize.py` bỏ qua từng ảnh đã có latent. Nếu ngắt giữa lúc lưu một người, lần sau chỉ tối ưu ảnh còn thiếu, L_idp sai nhóm. | Trước khi chạy tiếp, xóa output của người nào chưa đủ ảnh. |
 | B7 | `anonymize.py` và `pair_unique.py` chỉ nhận dataset có trong `DATASETS`. | `choices` được tạo lúc gọi hàm, nên đăng ký biến thể vào dict `lib.config.DATASETS` trước khi gọi `main()` cùng tiến trình. |
 | B8 | `anonymize.py` tối ưu đồng thời mọi ảnh của một người ở 1024px, có thể hết VRAM trên T4. | Đo VRAM ở subset. Hết VRAM thì báo, không tự giảm độ phân giải hay số ảnh. |
+| B9 | Seed không nằm trong tên thư mục fake pool và `experiments/<hash>`. Đổi `seed` vẫn nhận kết quả cũ. | Ghi nguồn gốc vào `pool_meta.json` (seed, số mẫu) và `protection_meta.json` (seed, SHA-256 của key map và của các latent). Không khớp hoặc thiếu file thì báo lỗi, không tự xóa. |
+| B10 | `DATASETS` chỉ nằm trong bộ nhớ. Notebook chạy kernel mới sẽ không thấy biến thể. | Mỗi notebook gọi lại `run_inversion` với cùng tham số. Khi đã đủ latent, hàm chỉ đăng ký lại, không nạp model. |
 
 ## 4. Giao diện chung (đã chốt)
 
@@ -47,7 +49,9 @@ Tạo bộ notebook Colab chạy lại các thực nghiệm của bài FaceAnony
 - **Biến thể dataset:** `<dataset>-<scope>-inv<steps>`, ví dụ `celebahq-subset-inv0`. Scope là `subset` hoặc `full`.
 - **Khóa:** khóa 1 đến 5 ứng với seed 42, 43, 44, 45, 46. Mode `per_identity` (mỗi người một khuôn mặt giả, như code gốc) hoặc `shared` (mọi người chung một khuôn mặt giả, như Fig. 9 và 10).
 - **Tên map:** `random_nn_map_<variant>_<mode>_seed<seed>.json`, nội dung `{"<id>/<file>.jpg": "<hash>/image.jpg"}`.
-- **Ảnh gốc để đánh giá:** root đã căn chỉnh, `<root>/train/<id>/<stem>.jpg`.
+- **Ảnh gốc để đánh giá:** root đã căn chỉnh, cố định tại `datasets/aligned/<variant>`, chứa `train/<id>/<stem>.jpg`.
+- **Tập ngưỡng:** `datasets/<dataset>-threshold-aligned-n<N>-seed<seed>-<hash>/<id>/<stem>.jpg`, ảnh đã căn chỉnh 256×256.
+- **Ảnh tái tạo (E11):** `<out_dir>/latent_replacement/<tag>/reconstructed` và `<out_dir>/mapper/<tag>/reconstructed`. Latent của ảnh đã bảo vệ lưu riêng theo biến thể, số bước, thư mục thí nghiệm và key map.
 - **Ảnh đã bảo vệ:** `experiments/<hash>/data/<id>/<stem>.jpg`.
 - **`EmbeddingSet`:** dict gồm `emb` (float32, N×D, chuẩn hóa L2), `ids` (list N), `stems` (list N). Lưu dạng `.npz`.
 - **Điểm so khớp:** cosine; càng cao càng giống. "Khớp" khi `score >= threshold`.
@@ -66,7 +70,8 @@ class GpuTimer                                        # context manager; .second
 # utils/data.py  (T2)
 prepare_subset(dataset: str, scope: str) -> str                       # trả root ảnh thô
 prepare_threshold_set(dataset: str, exclude_ids: set[str], n_images: int, seed: int = 42) -> str
-run_inversion(variant: str, raw_root: str, num_steps: int) -> str     # trả root đã căn chỉnh, đã đăng ký biến thể
+                                                                      # luôn loại thêm toàn bộ người của tập full; ảnh đã căn chỉnh
+run_inversion(variant: str, raw_root: str, num_steps: int) -> str     # trả datasets/aligned/<variant>, đã đăng ký; gọi lại khi đã đủ latent thì không nạp model
 count_images(root: str) -> dict                                       # số người, số ảnh, lỗi phát hiện mặt
 
 # utils/metrics.py  (T3)   chỉ numpy/scipy/sklearn
@@ -103,7 +108,7 @@ Hàm trả thư mục ảnh của T6 giữ cấu trúc `<dir>/<id>/<stem>.jpg` �
 
 | Đo | Cặp so sánh |
 |---|---|
-| Ngưỡng | Cặp impostor trên ảnh gốc của **tập ngưỡng riêng**, không trùng người với tập kiểm thử. Tính riêng cho từng mô hình FR và dataset. Quét FMR 0.1%, 0.01%, 0.001%. |
+| Ngưỡng | Cặp impostor trên ảnh gốc của **tập ngưỡng riêng**, không trùng người với tập kiểm thử **bản full** (CelebA-HQ 307 người, VGGFace2 300 người), kể cả khi đang chạy subset. Ảnh được căn chỉnh về 256×256 bằng cùng `FaceAligner` với ảnh kiểm thử. Tính riêng cho từng mô hình FR và dataset. Quét FMR 0.1%, 0.01%, 0.001%. |
 | PSR Tab. 1 (E1) | Ảnh bảo vệ với chính ảnh gốc của nó; thành công khi `score < threshold` |
 | PSR Tab. 2, 6 (E5, E7) | E5: cùng ảnh gốc, khóa 1 với khóa 2. E7: như E1, IR152, từng khóa một |
 | EER/AUC (E3) | Trong tập ảnh bảo vệ. Genuine: cùng người; impostor: khác người. Báo cáo cả `per_identity` và `shared`, cho cả 4 mô hình FR vì bài không nêu dùng mô hình nào |
@@ -113,7 +118,7 @@ Hàm trả thư mục ảnh của T6 giữ cấu trúc `<dir>/<id>/<stem>.jpg` �
 
 `D_sys` theo Gomez-Barrero: `LR(s) = p(s|mated) / p(s|non-mated)`; `D(s) = 0` nếu `LR·ω ≤ 1`, ngược lại `D(s) = 2·LR·ω/(1 + LR·ω) − 1`; `D_sys = ∫ p(s|mated)·D(s) ds`.
 
-FMR 0.001% cần nhiều cặp: N ảnh cho khoảng N²/2 cặp impostor, nên tập ngưỡng cần tối thiểu 1.500 ảnh. Tập này chỉ qua mô hình FR, không qua StyleGAN2.
+FMR 0.001% cần nhiều cặp: N ảnh cho khoảng N²/2 cặp impostor, nên tập ngưỡng cần tối thiểu 1.500 ảnh. Tập này qua `FaceAligner` rồi qua mô hình FR, không qua StyleGAN2.
 
 ## 5. Các task
 
@@ -129,9 +134,9 @@ T1 ──> T2, T3, T4, T5, T6 (song song) ──> T7 ──> T8 ──> Người
 ### T2. Dữ liệu và inversion
 - **Sở hữu:** `Source/utils/data.py`, `tests/test_utils_data.py`
 - **Đọc:** `scripts/prepare_dataset.py`, `invert.py`, `lib/aligner.py`, `lib/vggface2.py`
-- **Làm:** gọi lại `prepare_dataset.py`. Full: CelebA-HQ 307 người / 1.215 ảnh, VGGFace2 300 người / 1.500 ảnh. Subset: 10 người mỗi bộ, VGGFace2 50 ảnh. `run_inversion` xử lý B2, B3 bằng cách gọi `PivotTuningInversion` với tên biến thể. Tập ngưỡng loại hết người trong tập kiểm thử.
+- **Làm:** gọi lại `prepare_dataset.py`. Full: CelebA-HQ 307 người / 1.215 ảnh, VGGFace2 300 người / 1.500 ảnh. Subset: 10 người mỗi bộ, VGGFace2 50 ảnh. `run_inversion` xử lý B2, B3 bằng cách gọi `PivotTuningInversion` với tên biến thể. Tập ngưỡng loại hợp của `exclude_ids` và toàn bộ người thuộc tập full, rồi căn chỉnh bằng `FaceAligner`.
 - **Lưu ý:** `prepare_dataset.py` mặc định **di chuyển** ảnh rồi xóa thư mục giải nén; cần giữ lại để lấy tập ngưỡng. Tải VGGFace2 cần Kaggle token do người dùng cấp trên Colab.
-- **Xong khi:** test với ảnh giả chứng minh root căn chỉnh giữ đúng id và stem; tập ngưỡng và tập kiểm thử không trùng người; hai số bước khác nhau không dùng chung thư mục latent.
+- **Xong khi:** test với ảnh giả chứng minh root căn chỉnh giữ đúng id và stem; tập ngưỡng không trùng người với tập full, kể cả khi `exclude_ids` chỉ là của subset; inversion lỗi thì biến thể không được đăng ký; hai số bước khác nhau không dùng chung thư mục latent.
 
 ### T3. Độ đo
 - **Sở hữu:** `Source/utils/metrics.py`, `tests/test_utils_metrics.py`
@@ -147,12 +152,12 @@ T1 ──> T2, T3, T4, T5, T6 (song song) ──> T7 ──> T8 ──> Người
 ### T5. Khóa và sinh ảnh bảo vệ
 - **Sở hữu:** `Source/utils/protect.py`, `tests/test_utils_protect.py`
 - **Đọc:** `anonymize.py`, `pair_unique.py`, `create_fake_dataset.py`, `lib/auxiliary.py`
-- **Làm:** `ensure_fake_pool` tắt trích đặc trưng (`--no-clip --no-farl --no-dino --no-arcface`). `make_key_map` mode `per_identity` cho kết quả giống hệt `pair_unique.py` cùng seed. `run_protection` xử lý B1, B5, B6 và kiểm tra số ảnh ra bằng số ảnh vào.
+- **Làm:** `ensure_fake_pool` tắt trích đặc trưng (`--no-clip --no-farl --no-dino --no-arcface`). `make_key_map` mode `per_identity` cho kết quả giống hệt `pair_unique.py` cùng seed. `run_protection` xử lý B1, B5, B6, B9, báo lỗi nếu thiếu latent (mã gốc âm thầm thay bằng vector 0), và kiểm tra số ảnh ra bằng số ảnh vào.
 - **Xong khi:** test chứng minh hai khóa cho hai thư mục khác nhau; map khớp `pair_unique.py`; mode `shared` chỉ dùng một khuôn mặt giả; người bị dở dang được dọn, người đã đủ thì giữ nguyên.
 
 ### T6. Tấn công đảo ngược
 - **Sở hữu:** `Source/utils/attack.py`, `tests/test_utils_attack.py`
-- **Làm trước:** `latent_replacement`. Inversion ảnh bảo vệ thành `z`, rồi tái tạo từ `[z(0:2), z_f(3:7), z(8:17)]`, với `z_f` là latent của khóa.
+- **Làm trước:** `latent_replacement`. Inversion ảnh bảo vệ thành `z` bằng encoder, không căn chỉnh lại (B3), rồi tái tạo từ `[z(0:2), z_f(3:7), z(8:17)]`, với `z_f` là latent của khóa.
 - **Làm sau, có thể cắt nếu thiếu thời gian:** `train_mapper`, kiểu pix2pix, từ ảnh bảo vệ về ảnh gốc. Chia fold **theo người**; mỗi ảnh chỉ được tái tạo bởi model chưa thấy người đó.
 - **Lưu ý:** phần chữ của bài gắn Tab. 4 với mapper, không ghi rõ có gồm thay latent hay không. Báo cáo riêng hai kiểu, không gộp số.
 - **Xong khi:** test chứng minh ghép đúng 18 lớp (0–2, 3–7, 8–17), các fold không trùng người, output đúng cấu trúc thư mục.
@@ -174,13 +179,14 @@ T1 ──> T2, T3, T4, T5, T6 (song song) ──> T7 ──> T8 ──> Người
 - Đầu mỗi notebook có một cell tham số, gồm `SCOPE = "subset"` và `INV_STEPS`. Đổi sang full chỉ cần sửa cell này.
 - Trước mỗi thực nghiệm có cell markdown: số E, tên bảng/hình trong bài, mô tả, bảng tham số.
 - `datasets/`, `experiments/`, `models/pretrained/` lưu trên Google Drive để chạy tiếp khi Colab ngắt.
+- Notebook 01 đến 04 gọi lại `run_inversion` ở phần đầu để đăng ký biến thể (B10). Notebook chỉ dùng seed mặc định 42 cho pool và tối ưu; đổi khóa bằng `key_seed` (B9).
 - Notebook 01 đến 04 dừng với thông báo rõ nếu thiếu kết quả của notebook trước.
 - README: cách chạy, phần cứng, phiên bản thư viện, seed, thay đổi so với bài báo và lý do, khai báo dùng AI. Số đo để `Chưa chạy`.
 - **Xong khi:** mọi notebook qua `nbformat.validate`; test quét được rằng không có `def`/`class`/`lambda` và output rỗng; mọi hàm được gọi đều tồn tại và đúng chữ ký.
 
 ### T8. Review độc lập
 - **Giao cho LLM khác với worker đã viết code.** Chỉ đọc, không sửa.
-- **Kiểm tra:** từng bẫy B1–B8 đã xử lý và có test chưa; công thức PSR, EER, D_sys; không trùng người giữa tập ngưỡng, tập kiểm thử và fold; tham số notebook khớp `experiment_plan.md`; không có số liệu bịa.
+- **Kiểm tra:** từng bẫy B1–B10 đã xử lý và có test chưa; công thức PSR, EER, D_sys; không trùng người giữa tập ngưỡng, tập kiểm thử và fold; tham số notebook khớp `experiment_plan.md`; không có số liệu bịa.
 - **Giao nộp:** danh sách lỗi theo mức nghiêm trọng, kèm `file:dòng` và cách tái hiện. Người điều phối trả lỗi về đúng chủ file.
 
 ## 6. Người điều phối
