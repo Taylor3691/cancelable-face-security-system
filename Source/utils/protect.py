@@ -2,7 +2,8 @@
 
 Wraps ``create_fake_dataset.py``, ``pair_unique.py`` pairing logic, and
 ``anonymize.py`` without modifying the original scripts, while addressing
-traps B1, B4, B5, B6, and B7 documented in ``docs/orca_spec.md``.
+traps B1, B4, B5, B6, and B7 documented in ``docs/orca_spec.md`` and tracking
+seed/latent provenance across interrupted or repeated runs.
 """
 
 from __future__ import annotations
@@ -21,6 +22,22 @@ _DEFAULT_GAN = "stylegan2_ffhq1024"
 _DEFAULT_TRUNCATION = 0.7
 _IMG_EXTS = (".jpg", ".jpeg", ".png")
 _VALID_KEY_MODES = ("per_identity", "shared")
+_POOL_META_FILENAME = "pool_meta.json"
+_PROTECTION_META_FILENAME = "protection_meta.json"
+
+
+def _sha256_file(path: str, cache: dict[str, str] | None = None) -> str:
+    """Return hex SHA-256 digest of *path*, optionally memoized in *cache*."""
+    if cache is not None and path in cache:
+        return cache[path]
+    hasher = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            hasher.update(chunk)
+    digest = hasher.hexdigest()
+    if cache is not None:
+        cache[path] = digest
+    return digest
 
 
 def _count_valid_fake_samples(pool_dir: str) -> int:
@@ -37,6 +54,16 @@ def _count_valid_fake_samples(pool_dir: str) -> int:
         ):
             count += 1
     return count
+
+
+def _read_json_object(path: str) -> dict[str, Any] | None:
+    """Read *path* as a JSON object, returning ``None`` if unreadable or not a dict."""
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            payload = json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return None
+    return payload if isinstance(payload, dict) else None
 
 
 def _anon_exp_dir_fallback(args_dict: dict[str, Any]) -> str:
@@ -58,7 +85,9 @@ def _resolve_anon_exp_dir(args_dict: dict[str, Any]) -> str:
     return anon_exp_dir(args_dict)
 
 
-def _collect_expected_identities(train_dir: str) -> tuple[dict[str, set[str]], dict[str, list[str]], int]:
+def _collect_expected_identities(
+    train_dir: str,
+) -> tuple[dict[str, set[str]], dict[str, list[str]], int]:
     """Scan ``<dataset_root>/train/<id>/*`` and return expected stems, filenames, and count."""
     expected_by_id: dict[str, set[str]] = {}
     files_by_id: dict[str, list[str]] = {}
@@ -85,6 +114,70 @@ def _collect_expected_identities(train_dir: str) -> tuple[dict[str, set[str]], d
         total_images += len(imgs)
 
     return expected_by_id, files_by_id, total_images
+
+
+def _has_existing_protection_outputs(out_dir: str) -> bool:
+    """Return True if *out_dir* already holds ``args.json`` or any data/latent files."""
+    if not osp.isdir(out_dir):
+        return False
+    if osp.isfile(osp.join(out_dir, "args.json")):
+        return True
+    for sub_name in ("data", "latent_codes"):
+        sub_dir = osp.join(out_dir, sub_name)
+        if osp.isdir(sub_dir):
+            for _, _, files in os.walk(sub_dir):
+                if files:
+                    return True
+    return False
+
+
+def _verify_or_write_protection_meta(
+    out_dir: str,
+    expected_meta: dict[str, Any],
+) -> None:
+    """Verify existing provenance metadata in *out_dir*, or write it before running."""
+    meta_path = osp.join(out_dir, _PROTECTION_META_FILENAME)
+    has_results = _has_existing_protection_outputs(out_dir)
+
+    if osp.isfile(meta_path):
+        recorded = _read_json_object(meta_path)
+        if recorded is None or not {
+            "seed",
+            "key_map_sha256",
+            "latents_sha256",
+        }.issubset(recorded.keys()):
+            raise RuntimeError(
+                f"Corrupted or incomplete provenance file {meta_path}. "
+                f"Remove {out_dir} before re-running run_protection()."
+            )
+        mismatches: list[str] = []
+        if recorded.get("seed") != expected_meta["seed"]:
+            mismatches.append(
+                f"seed (recorded={recorded.get('seed')!r}, "
+                f"requested={expected_meta['seed']!r})"
+            )
+        if recorded.get("key_map_sha256") != expected_meta["key_map_sha256"]:
+            mismatches.append("key_map_sha256")
+        if recorded.get("latents_sha256") != expected_meta["latents_sha256"]:
+            mismatches.append("latents_sha256")
+        if mismatches:
+            raise RuntimeError(
+                f"Provenance mismatch in {out_dir} ({meta_path}): "
+                f"{', '.join(mismatches)}. "
+                f"Use the original seed/inputs or remove {out_dir} before re-running."
+            )
+        return
+
+    if has_results:
+        raise RuntimeError(
+            f"Experiment directory {out_dir} already contains output files "
+            f"but is missing provenance file {meta_path}. "
+            f"Remove {out_dir} manually to regenerate with tracked provenance."
+        )
+
+    os.makedirs(out_dir, exist_ok=True)
+    with open(meta_path, "w", encoding="utf-8") as f:
+        json.dump(expected_meta, f, indent=2)
 
 
 def _clean_incomplete_identities(out_dir: str, expected_by_id: dict[str, set[str]]) -> bool:
@@ -145,14 +238,15 @@ def _clean_incomplete_identities(out_dir: str, expected_by_id: dict[str, set[str
 
 
 def ensure_fake_pool(num_samples: int = 2000, seed: int = 42) -> str:
-    """Ensure a synthetic StyleGAN2 W+ pool exists without wiping existing key maps.
+    """Ensure a synthetic StyleGAN2 W+ pool exists with verified seed provenance.
 
     Implements synthetic pool generation for key mapping ``z_f = S(k)``
     (FaceAnonyMixer Sec. 3.3, Alg. 1 Step 2) by invoking ``create_fake_dataset``
     with all feature extractors disabled (``--no-clip --no-farl --no-dino
-    --no-arcface``). Handles trap B4 (skips regeneration if at least
-    *num_samples* valid entries already exist so JSON key maps inside the pool
-    are preserved) and trap B5 (fixes RNG seed right before generation).
+    --no-arcface``). Handles trap B4 (reuses an existing complete pool without
+    wiping key maps inside) and trap B5 (fixes RNG seed right before generation,
+    recording ``seed`` and ``num_samples`` in ``pool_meta.json`` after finishing
+    and rejecting mismatched seeds or untracked pools).
 
     Args:
         num_samples: Number of synthetic faces/latents required in the pool.
@@ -164,14 +258,49 @@ def ensure_fake_pool(num_samples: int = 2000, seed: int = 42) -> str:
     """
     if isinstance(num_samples, bool) or not isinstance(num_samples, int) or num_samples <= 0:
         raise ValueError("num_samples must be a positive integer.")
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        raise TypeError("seed must be an integer.")
 
     pool_dir = osp.join(
         "datasets",
         "fake",
         f"fake_dataset_{_DEFAULT_GAN}-{_DEFAULT_TRUNCATION}-{num_samples}",
     )
-    if _count_valid_fake_samples(pool_dir) >= num_samples:
+    meta_path = osp.join(pool_dir, _POOL_META_FILENAME)
+    valid_count = _count_valid_fake_samples(pool_dir)
+
+    if valid_count >= num_samples:
+        if not osp.isfile(meta_path):
+            raise RuntimeError(
+                f"Fake pool {pool_dir} already has {valid_count} samples (>= {num_samples}) "
+                f"but is missing provenance file {meta_path}. "
+                f"Delete {pool_dir} manually to regenerate with ensure_fake_pool(), "
+                f"or create {meta_path} with JSON {{\"seed\": <int>, \"num_samples\": {num_samples}}} "
+                f"if the original generation seed is known."
+            )
+        meta = _read_json_object(meta_path)
+        if meta is None or "seed" not in meta or "num_samples" not in meta:
+            raise RuntimeError(
+                f"Corrupted provenance file {meta_path} in fake pool {pool_dir}. "
+                f"Delete {pool_dir} manually to regenerate cleanly."
+            )
+        if meta.get("seed") != seed or meta.get("num_samples") != num_samples:
+            raise RuntimeError(
+                f"Fake pool {pool_dir} was created with "
+                f"(seed={meta.get('seed')!r}, num_samples={meta.get('num_samples')!r}), "
+                f"cannot reuse with (seed={seed!r}, num_samples={num_samples!r}). "
+                f"Pass seed={meta.get('seed')!r} or remove {pool_dir} manually."
+            )
         return pool_dir
+
+    if osp.isfile(meta_path):
+        meta = _read_json_object(meta_path)
+        if meta is not None and "seed" in meta and meta.get("seed") != seed:
+            raise RuntimeError(
+                f"Incomplete fake pool {pool_dir} carries provenance seed={meta.get('seed')!r}, "
+                f"which differs from requested seed={seed!r}. "
+                f"Resume with seed={meta.get('seed')!r} or remove {pool_dir} manually."
+            )
 
     set_seed(seed)
     call_main(
@@ -189,6 +318,16 @@ def ensure_fake_pool(num_samples: int = 2000, seed: int = 42) -> str:
             "--no-arcface",
         ],
     )
+
+    generated_count = _count_valid_fake_samples(pool_dir)
+    if generated_count < num_samples:
+        raise RuntimeError(
+            f"Fake pool generation incomplete in {pool_dir}: "
+            f"expected at least {num_samples} valid samples, found {generated_count}."
+        )
+
+    with open(meta_path, "w", encoding="utf-8") as f:
+        json.dump({"seed": seed, "num_samples": num_samples}, f, indent=2)
     return pool_dir
 
 
@@ -314,10 +453,15 @@ def run_protection(
     lambda_consistency * L_idp`` (Sec. 3.4--3.5, Eq. 2--5, Alg. 1, Sec. 4).
 
     Handles:
-      - Trap B1: verifies *key_map* sits inside the fake pool directory and
-        forwards its key-specific path so ``anon_exp_dir`` hashes distinct keys
-        to distinct ``experiments/<hash>`` directories.
-      - Trap B5: calls ``set_seed(seed)`` immediately before invoking ``anonymize``.
+      - Pre-checks: verifies every input image has its inversion W+ latent
+        ``datasets/inv_pivot/<variant>/latents/<stem>.pt`` and every mapped
+        synthetic face has both ``image.jpg`` and ``latent_code_w+.pt`` inside
+        ``dirname(key_map)`` (trap B1; prevents silent zero-vector fallback in
+        ``CelebAHQ.__getitem__``).
+      - Provenance & trap B5: records ``seed``, ``key_map`` SHA-256, and combined
+        latent SHA-256 in ``experiments/<hash>/protection_meta.json`` before
+        running; rejects mismatched seed/inputs or untracked output folders, and
+        calls ``set_seed(seed)`` immediately before ``anonymize``.
       - Trap B6: deletes partial ``data/<id>`` and ``latent_codes/<id>`` outputs
         for incomplete identities while keeping completed identities intact.
       - Post-check: verifies output image count matches input image count.
@@ -338,6 +482,8 @@ def run_protection(
     """
     if not variant or not isinstance(variant, str):
         raise ValueError("variant must be a non-empty string.")
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        raise TypeError("seed must be an integer.")
     if int(epochs) < 0:
         raise ValueError("epochs must be non-negative.")
 
@@ -357,6 +503,23 @@ def run_protection(
     if total_input_images == 0:
         raise ValueError(f"No input images found under {train_dir}.")
 
+    # 1. Verify all inversion latents exist (CelebAHQ silently substitutes zeros otherwise).
+    inv_latents_dir = osp.join("datasets", "inv_pivot", variant, "latents")
+    missing_inv_paths: list[str] = []
+    for id_folder in sorted(expected_by_id):
+        for stem in sorted(expected_by_id[id_folder]):
+            inv_pt = osp.join(inv_latents_dir, f"{stem}.pt")
+            if not osp.isfile(inv_pt):
+                missing_inv_paths.append(inv_pt)
+    if missing_inv_paths:
+        examples = ", ".join(missing_inv_paths[:5])
+        raise FileNotFoundError(
+            f"Missing {len(missing_inv_paths)}/{total_input_images} inversion latent "
+            f"file(s) under {inv_latents_dir} (examples: {examples}). "
+            f"Run inversion for variant {variant!r} before run_protection()."
+        )
+
+    # 2. Verify key_map and all referenced fake images + fake W+ latents inside pool_dir.
     key_map_str = str(key_map)
     if not osp.isfile(key_map_str):
         raise FileNotFoundError(f"Key map file not found: {key_map_str}")
@@ -373,6 +536,7 @@ def run_protection(
         raise ValueError(f"Key map must be a non-empty JSON object: {key_map_str}")
 
     checked_fake_dirs: set[str] = set()
+    image_to_fake_dir: dict[tuple[str, str], str] = {}
     for id_folder, imgs in files_by_id.items():
         for img_file in imgs:
             rel_key = osp.join(id_folder, img_file)
@@ -387,6 +551,10 @@ def run_protection(
                 if nn_val.lower().endswith(_IMG_EXTS)
                 else nn_val
             )
+            if not fake_dir:
+                raise ValueError(
+                    f"Invalid fake entry {nn_val!r} for image {rel_key!r} in {key_map_str}."
+                )
             if fake_dir not in checked_fake_dirs:
                 fake_img_path = osp.join(pool_dir, fake_dir, "image.jpg")
                 if not osp.isfile(fake_img_path):
@@ -394,7 +562,30 @@ def run_protection(
                         f"Fake face image not found at {fake_img_path}. "
                         f"Key map must reside inside the fake pool directory (trap B1)."
                     )
+                fake_code_path = osp.join(pool_dir, fake_dir, "latent_code_w+.pt")
+                if not osp.isfile(fake_code_path):
+                    raise FileNotFoundError(
+                        f"Fake face W+ latent not found at {fake_code_path}. "
+                        f"Ensure the fake pool is complete and key map resides inside it (trap B1)."
+                    )
                 checked_fake_dirs.add(fake_dir)
+            image_to_fake_dir[(id_folder, img_file)] = fake_dir
+
+    # 3. Compute provenance digests (seed, key_map SHA-256, combined used-latents SHA-256).
+    sha_cache: dict[str, str] = {}
+    key_map_sha256 = _sha256_file(key_map_str, sha_cache)
+    combined_hasher = hashlib.sha256()
+    for id_folder in sorted(files_by_id):
+        for img_file in sorted(files_by_id[id_folder]):
+            stem = osp.splitext(img_file)[0]
+            inv_pt = osp.join(inv_latents_dir, f"{stem}.pt")
+            fake_dir = image_to_fake_dir[(id_folder, img_file)]
+            fake_pt = osp.join(pool_dir, fake_dir, "latent_code_w+.pt")
+            inv_sha = _sha256_file(inv_pt, sha_cache)
+            fake_sha = _sha256_file(fake_pt, sha_cache)
+            record = f"{id_folder}/{img_file}\tinv:{inv_sha}\tfake:{fake_dir}:{fake_sha}\n"
+            combined_hasher.update(record.encode("utf-8"))
+    latents_sha256 = combined_hasher.hexdigest()
 
     epochs_i = int(epochs)
     lr_f = float(lr)
@@ -423,6 +614,16 @@ def run_protection(
         "gpu_id": 0,
     }
     out_dir = _resolve_anon_exp_dir(args_dict)
+
+    # Verify existing provenance (or write before running so interrupted runs remain marked).
+    _verify_or_write_protection_meta(
+        out_dir,
+        {
+            "seed": seed,
+            "key_map_sha256": key_map_sha256,
+            "latents_sha256": latents_sha256,
+        },
+    )
 
     all_complete = _clean_incomplete_identities(out_dir, expected_by_id)
 
