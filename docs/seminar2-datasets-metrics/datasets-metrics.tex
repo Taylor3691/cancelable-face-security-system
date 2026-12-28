@@ -125,4 +125,26 @@ VGGFace2 test & 300 & 1.500 & 3.000 & 1.121.250\\
 
 \topic{Điều kiện khóa và đối chứng}
 Để đo xác thực, so sánh ảnh gốc với ảnh gốc, rồi lặp lại trên ảnh bảo vệ với cùng khóa ứng dụng cho cả hai loại cặp \cite{fam}. Giữ nguyên các cặp khi đối chiếu. Mã \texttt{pair\_unique.py} mặc định gán một khuôn mặt giả riêng cho mỗi người. Nếu dùng cấu hình này, báo cáo riêng vì khác khóa giữa người có thể giúp phân biệt các cặp impostor. Ghi lại số ảnh lỗi và tính lại số cặp còn hợp lệ sau xử lý.
+\newpage
+\heading{5. Các phép đo của FaceAnonyMixer}
+Bài báo sử dụng bốn bộ nhận dạng IRSE50, IR152, FaceNet và MobileFace. Mỗi mô hình có thang điểm riêng. Việc so sánh tỷ lệ bảo vệ tại cùng mức FMR giúp đặt các mô hình ở cùng mức chấp nhận nhầm mục tiêu \cite{fam}.
+
+\begin{tabularx}{\linewidth}{@{}p{34mm}Yp{38mm}@{}}
+\toprule
+\textbf{Mục tiêu} & \textbf{Dữ liệu so khớp hoặc thống kê} & \textbf{Độ đo của tác giả}\\
+\midrule
+Ẩn danh & Ảnh gốc và ảnh bảo vệ tương ứng. & PSR cao (Bảng 1).\\
+Không liên kết & Cùng ảnh đầu vào được bảo vệ bằng hai khóa khác nhau. So sánh thêm phân phối điểm cùng người và khác người qua khóa. & PSR cao (Bảng 2), $D_{\leftrightarrow}^{\rm sys}$ thấp (Hình 5).\\
+Chống đảo ngược & Ảnh tái tạo và ảnh gốc. & PSR cao (Bảng 4).\\
+Bảo toàn xác thực & So khớp các lần chụp cùng người và khác người trong cùng điều kiện khóa. & EER thấp, AUC cao (Bảng 5), ROC (Hình 8).\\
+Chất lượng ảnh & So sánh phân phối đặc trưng ảnh thật và ảnh sinh. & FID thấp (mục 4.1).\\
+Đối chiếu thương mại & Điểm tương đồng trung bình giữa ảnh gốc và ảnh bảo vệ do Face++ trả về. & Điểm tin cậy thấp (Bảng 3).\\
+Ổn định khi đổi khóa & PSR qua năm khóa ngẫu nhiên trên IR152. & Trung bình cao, độ lệch chuẩn thấp (Bảng 6).\\
+\bottomrule
+\end{tabularx}
+
+\topic{Vì sao cần đo cả bảo vệ và xác thực?}
+Ở FMR $0{,}1\%$, Bảng 1 của bài báo ghi PSR ẩn danh trên CelebA-HQ đạt $99{,}51\%$ với FaceNet nhưng chỉ $46{,}83\%$ với MobileFace. Mức chênh $52{,}68$ điểm phần trăm cho thấy cần báo cáo từng bộ nhận dạng. Đây cũng là hạn chế nhóm đã nêu ở Seminar 1.
+
+Một phép biến đổi tạo ra khuôn mặt ngẫu nhiên cho từng ảnh có thể đạt PSR cao nhưng khiến cùng một người bị từ chối khi xác thực lại. Do đó nhóm chọn PSR cho bảo vệ và đo song song hiệu năng xác thực trước và sau biến đổi. Các kết quả trên là số liệu của tác giả \cite{fam}.
 \end{document}
