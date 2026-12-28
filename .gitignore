@@ -33,3 +33,8 @@ auto/
 
 # Keep generated PDF files
 !*.pdf
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
