@@ -22,7 +22,7 @@ from skimage.metrics import structural_similarity as ssim
 from torchvision import models, transforms
 
 from CanFG import Generator
-from eval_recognition import build_labels, compute_verification_metrics, load_extractor
+from eval_recognition import build_labels, compute_pair_scores, compute_verification_metrics, load_extractor
 
 
 def load_rgb_uint8(path: str, size: int = 128) -> np.ndarray:
@@ -78,7 +78,7 @@ def compute_fid(orig_dir: str, prot_dir: str, files: list[str], device: torch.de
     mu1, sig1 = f1.mean(axis=0), np.cov(f1, rowvar=False)
     mu2, sig2 = f2.mean(axis=0), np.cov(f2, rowvar=False)
     diff = mu1 - mu2
-    covmean, _ = linalg.sqrtm(sig1 @ sig2, disp=False)
+    covmean = linalg.sqrtm(sig1 @ sig2)
     if np.iscomplexobj(covmean):
         covmean = covmean.real
     return float(diff @ diff + np.trace(sig1 + sig2 - 2.0 * covmean))
@@ -95,6 +95,7 @@ def eval_robustness_and_distance(
     em_ckpt: str,
     fr_ckpt: str,
     device: torch.device,
+    split_mode: str = "positive_plus_shift",
 ) -> None:
     em = load_extractor(em_ckpt, device, key="EM")
     fr = load_extractor(fr_ckpt, device, key="state_dict")
@@ -117,7 +118,7 @@ def eval_robustness_and_distance(
     for mode in ["none", "gaussian", "jpeg", "median"]:
         ea = embed_folder(em, prot_a, mode)
         eb = embed_folder(em, prot_b, mode)
-        scores = (ea * eb).sum(dim=1).numpy()
+        scores = compute_pair_scores(ea, eb, split_mode)
         m = compute_verification_metrics(scores, labels)
         print(f"[Robustness:{mode}] EER={m['eer']:.4f} | AUC={m['auc']:.4f}")
 
@@ -160,7 +161,7 @@ def main() -> None:
     parser.add_argument("--prot_b", type=str, default="data/origian_protected_faces_pair/protect_pair_face")
     parser.add_argument("--ckpt", type=str, default="premodels/seed85_anonymized_100_id_0_em_500_lp_10.pt")
     parser.add_argument("--fr_ckpt", type=str, default="premodels/model_ir_se50.pth")
-    parser.add_argument("--split_mode", type=str, default="half", choices=["half", "alternating"])
+    parser.add_argument("--split_mode", type=str, default="positive_plus_shift", choices=["half", "alternating", "positive_plus_shift"])
     parser.add_argument("--labels_file", type=str, default=None)
     parser.add_argument("--max_pairs", type=int, default=None)
     parser.add_argument("--skip_fid", action="store_true")
@@ -176,7 +177,7 @@ def main() -> None:
     if not args.skip_fid:
         print(f"[Visual Quality] FID={compute_fid(args.orig_a, args.prot_a, files, device):.4f}")
 
-    eval_robustness_and_distance(args.orig_a, args.orig_b, args.prot_a, args.prot_b, files, labels, args.ckpt, args.fr_ckpt, device)
+    eval_robustness_and_distance(args.orig_a, args.orig_b, args.prot_a, args.prot_b, files, labels, args.ckpt, args.fr_ckpt, device, args.split_mode)
     benchmark_runtime(device)
 
 

@@ -70,7 +70,17 @@ def build_labels(n: int, split_mode: str, labels_file: str | None) -> np.ndarray
         return np.array([1] * half + [0] * (n - half), dtype=np.int32)
     if split_mode == "alternating":
         return np.array([1 if i % 2 == 0 else 0 for i in range(n)], dtype=np.int32)
+    if split_mode == "positive_plus_shift":
+        return np.array([1] * n + [0] * n, dtype=np.int32)
     raise ValueError(f"Unknown split_mode: {split_mode}")
+
+
+def compute_pair_scores(emb_a: torch.Tensor, emb_b: torch.Tensor, split_mode: str) -> np.ndarray:
+    pos_scores = (emb_a * emb_b).sum(dim=1)
+    if split_mode == "positive_plus_shift":
+        neg_scores = (emb_a * torch.roll(emb_b, shifts=1, dims=0)).sum(dim=1)
+        return torch.cat([pos_scores, neg_scores], dim=0).numpy()
+    return pos_scores.numpy()
 
 
 def compute_verification_metrics(scores: np.ndarray, labels: np.ndarray) -> dict[str, float]:
@@ -92,11 +102,13 @@ def main() -> None:
     parser.add_argument("--ckpt_a", type=str, default="premodels/seed85_anonymized_100_id_0_em_500_lp_10.pt")
     parser.add_argument("--ckpt_b", type=str, default=None, help="Optional second EM checkpoint for cross-Q evaluation")
     parser.add_argument("--fr_ckpt", type=str, default="premodels/model_ir_se50.pth")
-    parser.add_argument("--split_mode", type=str, default="half", choices=["half", "alternating"])
+    parser.add_argument("--split_mode", type=str, default="positive_plus_shift", choices=["half", "alternating", "positive_plus_shift"])
     parser.add_argument("--labels_file", type=str, default=None)
     parser.add_argument("--max_pairs", type=int, default=None)
     parser.add_argument("--batch_size", type=int, default=32)
     parser.add_argument("--eval_pid_protection", action="store_true", help="Compute local ArcFace PSR proxy")
+    parser.add_argument("--eval_orig_pid", action="store_true", help="Also evaluate Original PID EER/AUC/TAR on orig_a vs orig_b")
+    parser.add_argument("--orig_b", type=str, default="data/origian_protected_faces_pair/original_pair_face")
     parser.add_argument("--pid_thresholds", type=float, nargs="+", default=[0.3, 0.4, 0.5])
     args = parser.parse_args()
 
@@ -111,10 +123,18 @@ def main() -> None:
 
     emb_a = extract_embeddings(em_a, args.pair_a, files, device, args.batch_size)
     emb_b = extract_embeddings(em_b, args.pair_b, files, device, args.batch_size)
-    scores = (emb_a * emb_b).sum(dim=1).numpy()
+    scores = compute_pair_scores(emb_a, emb_b, args.split_mode)
 
     metrics = compute_verification_metrics(scores, labels)
-    print(f"[VID Verification] pairs={len(files)} | " + " | ".join(f"{k}={v:.4f}" for k, v in metrics.items()))
+    print(f"[VID Verification] pairs={len(files)} (eval={len(scores)}) | " + " | ".join(f"{k}={v:.4f}" for k, v in metrics.items()))
+
+    if args.eval_orig_pid and os.path.isdir(args.orig_a) and os.path.isdir(args.orig_b):
+        fr = load_extractor(args.fr_ckpt, device, key="state_dict")
+        oa = extract_embeddings(fr, args.orig_a, files, device, args.batch_size)
+        ob = extract_embeddings(fr, args.orig_b, files, device, args.batch_size)
+        oscores = compute_pair_scores(oa, ob, args.split_mode)
+        om = compute_verification_metrics(oscores, labels)
+        print(f"[Orig PID Verif]  pairs={len(files)} (eval={len(oscores)}) | " + " | ".join(f"{k}={v:.4f}" for k, v in om.items()))
 
     if args.eval_pid_protection and os.path.isdir(args.orig_a):
         fr = load_extractor(args.fr_ckpt, device, key="state_dict")
