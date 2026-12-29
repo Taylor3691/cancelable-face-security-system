@@ -1,3 +1,4 @@
+import os
 import functools
 import torch
 import torch.nn as nn
@@ -7,21 +8,22 @@ import torch.optim as optim
 from premodels.irse import Backbone
 import lpips
 MAX_DIM = 64 * 16  # 1024
+DEFAULT_SEED = int(os.environ.get('CANFG_SEED', 85))
 if torch.cuda.is_available():
-    torch.cuda.manual_seed_all(85)
-torch.manual_seed(85)
+    torch.cuda.manual_seed_all(DEFAULT_SEED)
+torch.manual_seed(DEFAULT_SEED)
 
-# todo 种子设置
-
-def random_orthogonal_matrix(n):
-    # 生成随机矩阵
-    random_matrix = torch.randn(n, n)
-    # 计算 QR 分解
-    q, _ = torch.qr(random_matrix)
+def random_orthogonal_matrix(n, seed=DEFAULT_SEED):
+    gen = torch.Generator()
+    gen.manual_seed(seed)
+    random_matrix = torch.randn(n, n, generator=gen)
+    q, _ = torch.linalg.qr(random_matrix)
     return q
+
 # 生成一个512维度的随机正交矩阵
-matrix_512d = random_orthogonal_matrix(512).cuda()
-print(matrix_512d)
+matrix_512d = random_orthogonal_matrix(512, seed=DEFAULT_SEED)
+if torch.cuda.is_available():
+    matrix_512d = matrix_512d.cuda()
 
 
 
@@ -131,6 +133,11 @@ class CanFG(nn.Module):
         self.lambda_id=args.lambda_id
         self.lambda_em=args.lambda_em
         self.lambda_lp=args.lambda_lp
+        self.seed = getattr(args, 'seed', DEFAULT_SEED)
+        self.matrix_512d = random_orthogonal_matrix(512, seed=self.seed).to(self.device)
+        self.mean_identity = None
+        if getattr(args, 'use_remover_loss', False) and os.path.exists('mean_identity.pt'):
+            self.mean_identity = torch.load('mean_identity.pt', map_location=self.device)
 
         if self.lambda_lp>0:
             self.LPIPS = lpips.LPIPS(net='vgg').to(self.device)
@@ -157,7 +164,12 @@ class CanFG(nn.Module):
         #预训练的人脸匿名器
         self.Ano = Generator()
         self.Ano.eval()
-        self.Ano.load_state_dict(torch.load('premodels/anonymized_rec100_id_10_em_0_lp_0_G.pt'), strict=False)
+        ano_ckpt = getattr(args, 'ano_ckpt', 'premodels/anonymized_rec100_id_10_em_0_lp_0_G.pt')
+        if os.path.exists(ano_ckpt):
+            self.Ano.load_state_dict(torch.load(ano_ckpt, map_location=self.device), strict=False)
+        elif os.path.exists('premodels/anonymized_rec100_id_10_em_0_lp_0.pt'):
+            ckpt = torch.load('premodels/anonymized_rec100_id_10_em_0_lp_0.pt', map_location=self.device)
+            self.Ano.load_state_dict(ckpt['G'], strict=False)
         if self.gpu: self.Ano.cuda()
 
         #预训练的身份提取器
@@ -200,24 +212,33 @@ class CanFG(nn.Module):
         with torch.no_grad():
             emb_img = self.FR(F.interpolate(img_a, (112, 112), mode='bilinear', align_corners=True))
 
+        #Optional: w/o DH ablation uses PID remover loss (id_loss + L1 against img_a)
+        if self.mean_identity is not None and self.lambda_id > 0:
+            emb_fake = self.FR(F.interpolate(img_fake, (112, 112), mode='bilinear', align_corners=True))
+            mean_identities = self.mean_identity.repeat(len(emb_img), 1)
+            id_loss = torch.cosine_similarity(emb_img, emb_fake).mean() + 1 - torch.cosine_similarity(mean_identities, emb_fake).mean()
+        else:
+            id_loss = F.l1_loss(img_a, img_a)
+
         #3、重构损失
         if self.lambda_rec > 0:
-            gr_loss = F.l1_loss(img_fake, img_ano)
+            rec_target = img_a if self.mean_identity is not None else img_ano
+            gr_loss = F.l1_loss(img_fake, rec_target)
         else:
-            gr_loss =F.l1_loss(img_a, img_a)
+            gr_loss = F.l1_loss(img_a, img_a)
         #4、虚拟身份提取损失
         if self.lambda_em > 0:
             EM_fake = self.EM(F.interpolate(img_fake, (112, 112), mode='bilinear', align_corners=True))
-            EM_loss = F.mse_loss(torch.matmul(emb_img, matrix_512d),EM_fake)
+            EM_loss = F.mse_loss(torch.matmul(emb_img, self.matrix_512d), EM_fake)
         else:
-            EM_loss =F.l1_loss(img_a, img_a)
+            EM_loss = F.l1_loss(img_a, img_a)
         # 计算LPIPS损失
-        if self.lambda_lp>0:
+        if self.lambda_lp > 0 and self.mean_identity is None:
             lpips_loss = self.LPIPS(img_fake, img_ano).mean()
         else:
             lpips_loss = F.l1_loss(img_a, img_a)
 
-        sum_loss = gf_loss + self.lambda_rec * gr_loss+self.lambda_em*EM_loss+self.lambda_lp*lpips_loss
+        sum_loss = gf_loss + self.lambda_rec * gr_loss + self.lambda_id * id_loss + self.lambda_em * EM_loss + self.lambda_lp * lpips_loss
 
         self.optim_G.zero_grad()
 
@@ -228,7 +249,7 @@ class CanFG(nn.Module):
         self.optim_EM.step()
         errG = {
             'sum_loss': sum_loss.item(), 'gr_loss': gr_loss.item(),
-            'id_loss': 0,'em_loss': EM_loss.item()
+            'id_loss': id_loss.item() if torch.is_tensor(id_loss) else 0, 'em_loss': EM_loss.item()
         }
         return errG
 

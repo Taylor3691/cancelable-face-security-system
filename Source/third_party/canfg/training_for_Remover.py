@@ -49,6 +49,11 @@ def parse(args=None):
     parser.add_argument('--b_distribution', dest='b_distribution', default='none',
                         choices=['none', 'uniform', 'truncated_normal'])
     parser.add_argument('--n_samples', dest='n_samples', type=int, default=32 , help='# of sample images')
+    parser.add_argument('--num_workers', type=int, default=4)
+    parser.add_argument('--max_train_samples', type=int, default=None)
+    parser.add_argument('--max_valid_samples', type=int, default=None)
+    parser.add_argument('--save_dir', type=str, default='premodels')
+    parser.add_argument('--sample_dir', type=str, default='test_images')
 
     parser.add_argument('--gpu', dest='gpu', action='store_true',default=True)
 
@@ -61,16 +66,20 @@ print(args)
 args.lr_base = args.lr
 args.betas = (args.beta1, args.beta2)
 
-train_dataset = CelebA(args.data_path, 'train')
-valid_dataset = CelebA(args.data_path, 'valid')
+args.gpu = args.gpu and torch.cuda.is_available()
+os.makedirs(args.save_dir, exist_ok=True)
+os.makedirs(args.sample_dir, exist_ok=True)
+
+train_dataset = CelebA(args.data_path, 'train', max_samples=args.max_train_samples)
+valid_dataset = CelebA(args.data_path, 'valid', max_samples=args.max_valid_samples)
 train_dataloader = data.DataLoader(
     train_dataset, batch_size=args.batch_size,
-    shuffle=False, drop_last=True
+    shuffle=False, drop_last=True, num_workers=args.num_workers
 
 )
 valid_dataloader = data.DataLoader(
     valid_dataset, batch_size=args.n_samples,
-    shuffle=False, drop_last=False
+    shuffle=False, drop_last=False, num_workers=args.num_workers
 )
 print('Training images:', len(train_dataset), '/', 'Validating images:', len(valid_dataset))
 
@@ -100,7 +109,7 @@ for epoch in range(0,args.epochs):
         it += 1
 
     if epoch %1==0 :
-        CanFG.save('premodels/anonymized_'+str(args.lambda_rec)+'_id_'+str(args.lambda_id)+'_em_'+str(args.lambda_em)+'_lp_'+str(args.lambda_lp)+'.pt')
+        CanFG.save(os.path.join(args.save_dir, 'anonymized_'+str(args.lambda_rec)+'_id_'+str(args.lambda_id)+'_em_'+str(args.lambda_em)+'_lp_'+str(args.lambda_lp)+'.pt'))
 
     if epoch%1==0:
 
@@ -115,9 +124,9 @@ for epoch in range(0,args.epochs):
                 samples.append(img_fake)
                 samples.append(img_ano)
                 samples = torch.cat(samples, dim=3)
-                filename='test_images/'+'rec'+str(args.lambda_rec)+'_id_'+str(args.lambda_id)+'_em_'+str(args.lambda_em)+'_lp_'+str(args.lambda_lp)+'_'+ str(epoch) + '.jpg'
+                filename=os.path.join(args.sample_dir, 'rec'+str(args.lambda_rec)+'_id_'+str(args.lambda_id)+'_em_'+str(args.lambda_em)+'_lp_'+str(args.lambda_lp)+'_'+ str(epoch) + '.jpg')
 
-                vutils.save_image(samples, filename, nrow=1, normalize=True, range=(-1., 1.))
+                vutils.save_image(samples, filename, nrow=1, normalize=True, value_range=(-1., 1.))
                 break
 
 

@@ -12,19 +12,28 @@ import random
 
 
 class CelebA(data.Dataset):
-    def __init__(self, data_path, mode):
+    def __init__(self, data_path, mode, max_samples=None):
         super(CelebA, self).__init__()
         self.image_path = data_path
-        images = sorted(os.listdir(self.image_path))
+        images = sorted([
+            f for f in os.listdir(self.image_path)
+            if f.lower().endswith(('.png', '.jpg', '.jpeg'))
+        ])
 
         if mode == 'train':
             self.images = images[:180000]
-        if mode == 'valid':
-            self.images = images[182000:185000]
-        if mode == 'test':
-            self.images = images[182637:]
+        elif mode == 'valid':
+            self.images = images[182000:185000] if len(images) > 182000 else images[-min(len(images), 3000):]
+        elif mode == 'test':
+            self.images = images[182637:] if len(images) > 182637 else images
+        else:
+            self.images = images
+
+        if max_samples is not None and max_samples > 0:
+            self.images = self.images[:max_samples]
 
         self.tf = transforms.Compose([
+            transforms.Resize((128, 128)),
             transforms.ToTensor(),
             transforms.Normalize((0.5, 0.5, 0.5), (0.5, 0.5, 0.5)),
         ])
@@ -32,7 +41,7 @@ class CelebA(data.Dataset):
         self.length = len(self.images)
 
     def __getitem__(self, index):
-        img = self.tf(Image.open(os.path.join(self.image_path, self.images[index])))
+        img = self.tf(Image.open(os.path.join(self.image_path, self.images[index])).convert('RGB'))
         return img
 
     def __len__(self):

@@ -41,52 +41,55 @@ def parse(args=None):
     parser.add_argument('--sample_interval', dest='sample_interval', type=int, default=1000)
     parser.add_argument('--gpu', dest='gpu', action='store_true',default=True)
     parser.add_argument('--multi_gpu', dest='multi_gpu', action='store_true')
+    parser.add_argument('--pair_a', type=str, default='data/origian_protected_faces_pair/original_face')
+    parser.add_argument('--pair_b', type=str, default='data/origian_protected_faces_pair/original_pair_face')
+    parser.add_argument('--out_dir', type=str, default='data/CelebA')
+    parser.add_argument('--ckpt', type=str, default='premodels/seed85_anonymized_100_id_0_em_500_lp_10.pt')
+    parser.add_argument('--em_out', type=str, default='premodels/irse50_seed85_anonymized_100_id_0_em_500_lp_10_EM.pt')
+    parser.add_argument('--seed', type=int, default=85)
     parser.add_argument('--experiment_name', dest='experiment_name',
                         default=datetime.datetime.now().strftime("%I:%M%p on %B %d, %Y"))
     return parser.parse_args(args)
 
 args = parse()
 print(args)
+args.gpu = args.gpu and torch.cuda.is_available()
 
 args.lr_base = args.lr
 args.betas = (args.beta1, args.beta2)
-dataset='CelebA'
 #配对的数据（包括相同身份和不同身份）#
 
-valid_dataset = CelebA_test('/media/HDD1/wangtao/lunwen5_new/data/'+dataset+'/A/','/media/HDD1/wangtao/lunwen5_new/data/'+dataset+'/AA/')
+valid_dataset = CelebA_test(args.pair_a, args.pair_b)
 valid_dataloader = data.DataLoader(
     valid_dataset, batch_size=args.n_samples, num_workers=args.num_workers,
     shuffle=False, drop_last=False
 )
 
 CanFG = CanFG(args)
-CanFG.load('premodels/seed85_anonymized_100_id_0_em_500_lp_10.pt')
+CanFG.load(args.ckpt)
 
+out_a = os.path.join(args.out_dir, 'protected_A')
+out_b = os.path.join(args.out_dir, 'protected_AA')
+os.makedirs(out_a, exist_ok=True)
+os.makedirs(out_b, exist_ok=True)
 
-
-
-if not os.path.exists('data/'+dataset+'/protected_A/'):
-    os.makedirs('data/'+dataset+'/protected_A/')
-if not os.path.exists('data/'+dataset+'/protected_AA/'):
-    os.makedirs('data/'+dataset+'/protected_AA/')
-
-torch.save(CanFG.EM.state_dict(), 'premodels/irse50_seed85_anonymized_100_id_0_em_500_lp_10_EM.pt')
+if args.em_out:
+    os.makedirs(os.path.dirname(args.em_out) or '.', exist_ok=True)
+    torch.save(CanFG.EM.state_dict(), args.em_out)
 CanFG.eval()
 with torch.no_grad():
-    iter=0
     for img_1,img_2,name in valid_dataloader:
         img_1 = img_1.cuda() if args.gpu else img_1
         img_2 = img_2.cuda() if args.gpu else img_2
         img_1=CanFG.G(img_1)
         img_2 = CanFG.G(img_2)
-        names=name[0][0:-3]+'png'
-        # names=name[0]
-        filename1='data/'+dataset+'/protected_A/'+names
-        filename2 = 'data/'+dataset+'/protected_AA/'+ names
+        names=os.path.splitext(name[0])[0]+'.png'
+        filename1=os.path.join(out_a, names)
+        filename2 = os.path.join(out_b, names)
         print(filename1)
 
-        vutils.save_image(img_1, filename1, nrow=1, normalize=True, range=(-1., 1.))
-        vutils.save_image(img_2, filename2, nrow=1, normalize=True, range=(-1., 1.))
+        vutils.save_image(img_1, filename1, nrow=1, normalize=True, value_range=(-1., 1.))
+        vutils.save_image(img_2, filename2, nrow=1, normalize=True, value_range=(-1., 1.))
 
 
 

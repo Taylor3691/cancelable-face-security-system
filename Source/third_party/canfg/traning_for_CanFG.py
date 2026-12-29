@@ -49,6 +49,17 @@ def parse(args=None):
     parser.add_argument('--b_distribution', dest='b_distribution', default='none',
                         choices=['none', 'uniform', 'truncated_normal'])
     parser.add_argument('--n_samples', dest='n_samples', type=int, default=32 , help='# of sample images')
+    parser.add_argument('--seed', type=int, default=85)
+    parser.add_argument('--start_epoch', type=int, default=75)
+    parser.add_argument('--num_workers', type=int, default=4)
+    parser.add_argument('--max_train_samples', type=int, default=None)
+    parser.add_argument('--max_valid_samples', type=int, default=None)
+    parser.add_argument('--remover_ckpt', type=str, default='premodels/anonymized_rec100_id_10_em_0_lp_0.pt')
+    parser.add_argument('--ano_ckpt', type=str, default='premodels/anonymized_rec100_id_10_em_0_lp_0_G.pt')
+    parser.add_argument('--no_ft', action='store_true', help='Disable fine-tuning initialization (w/o FT ablation)')
+    parser.add_argument('--use_remover_loss', action='store_true', help='Use PID remover loss instead of data hiding (w/o DH ablation)')
+    parser.add_argument('--save_dir', type=str, default='premodels')
+    parser.add_argument('--sample_dir', type=str, default='test_images')
 
     parser.add_argument('--gpu', dest='gpu', action='store_true',default=True)
 
@@ -61,31 +72,36 @@ print(args)
 args.lr_base = args.lr
 args.betas = (args.beta1, args.beta2)
 
-train_dataset = CelebA(args.data_path, 'train')
-valid_dataset = CelebA(args.data_path, 'valid')
+args.gpu = args.gpu and torch.cuda.is_available()
+os.makedirs(args.save_dir, exist_ok=True)
+os.makedirs(args.sample_dir, exist_ok=True)
+
+train_dataset = CelebA(args.data_path, 'train', max_samples=args.max_train_samples)
+valid_dataset = CelebA(args.data_path, 'valid', max_samples=args.max_valid_samples)
 train_dataloader = data.DataLoader(
     train_dataset, batch_size=args.batch_size,
-    shuffle=False, drop_last=True
+    shuffle=False, drop_last=True, num_workers=args.num_workers
 
 )
 valid_dataloader = data.DataLoader(
     valid_dataset, batch_size=args.n_samples,
-    shuffle=False, drop_last=False
+    shuffle=False, drop_last=False, num_workers=args.num_workers
 )
 print('Training images:', len(train_dataset), '/', 'Validating images:', len(valid_dataset))
 
 CanFG = CanFG(args)
 # todo 预训练模型
-CanFG.load('premodels/anonymized_rec100_id_10_em_0_lp_0.pt')
+if not args.no_ft and args.remover_ckpt and os.path.exists(args.remover_ckpt):
+    CanFG.load(args.remover_ckpt)
 
 
 progressbar = Progressbar()
 
 
 it = 0
-it_per_epoch = len(train_dataset) // args.batch_size
+it_per_epoch = max(1, len(train_dataset) // args.batch_size)
 
-for epoch in range(75,args.epochs):
+for epoch in range(args.start_epoch, args.epochs):
     lr = args.lr_base / (10 ** (epoch // 100))
     CanFG.set_lr(lr)
 
@@ -101,7 +117,7 @@ for epoch in range(75,args.epochs):
         it += 1
 
     if epoch %1==0 :
-        CanFG.save('premodels/test_irse50_seed85_anonymized_'+str(args.lambda_rec)+'_id_'+str(args.lambda_id)+'_em_'+str(args.lambda_em)+'_lp_'+str(args.lambda_lp)+'.pt')
+        CanFG.save(os.path.join(args.save_dir, 'test_irse50_seed'+str(args.seed)+'_anonymized_'+str(args.lambda_rec)+'_id_'+str(args.lambda_id)+'_em_'+str(args.lambda_em)+'_lp_'+str(args.lambda_lp)+'.pt'))
 
     if epoch%1==0:
 
@@ -116,9 +132,9 @@ for epoch in range(75,args.epochs):
                 samples.append(img_fake)
                 samples.append(img_ano)
                 samples = torch.cat(samples, dim=3)
-                filename='test_images/test_irse50_seed85_'+'rec'+str(args.lambda_rec)+'_id_'+str(args.lambda_id)+'_em_'+str(args.lambda_em)+'_lp_'+str(args.lambda_lp)+'_'+ str(epoch) + '.jpg'
+                filename=os.path.join(args.sample_dir, 'test_irse50_seed'+str(args.seed)+'_'+'rec'+str(args.lambda_rec)+'_id_'+str(args.lambda_id)+'_em_'+str(args.lambda_em)+'_lp_'+str(args.lambda_lp)+'_'+ str(epoch) + '.jpg')
 
-                vutils.save_image(samples, filename, nrow=1, normalize=True, range=(-1., 1.))
+                vutils.save_image(samples, filename, nrow=1, normalize=True, value_range=(-1., 1.))
                 break
 
 

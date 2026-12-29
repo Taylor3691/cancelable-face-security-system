@@ -13,15 +13,17 @@ torch.manual_seed(85)
 
 # todo 种子设置
 
-def random_orthogonal_matrix(n):
-    # 生成随机矩阵
-    random_matrix = torch.randn(n, n)
-    # 计算 QR 分解
-    q, _ = torch.qr(random_matrix)
+def random_orthogonal_matrix(n, seed=85):
+    gen = torch.Generator()
+    gen.manual_seed(seed)
+    random_matrix = torch.randn(n, n, generator=gen)
+    q, _ = torch.linalg.qr(random_matrix)
     return q
-# 生成一个512维度的随机正交矩阵
-matrix_512d = random_orthogonal_matrix(512).cuda()
-print(matrix_512d)
+
+# Unused in Remover, kept for compatibility
+matrix_512d = random_orthogonal_matrix(512)
+if torch.cuda.is_available():
+    matrix_512d = matrix_512d.cuda()
 
 
 
@@ -191,11 +193,11 @@ class CanFG(nn.Module):
         mean_identities=self.mean_identity.repeat(len(emb_img), 1)
         id_loss =  torch.cosine_similarity(emb_img ,emb_fake ).mean()+1-torch.cosine_similarity(mean_identities,emb_fake).mean()
 
-        #3、重构损失
+        #3、重构损失 (Paper Eq. 5: L_rec = ||X_i - X_a||_1 against original img_a)
         if self.lambda_rec > 0:
-            gr_loss = F.l1_loss(img_fake, img_ano)
+            gr_loss = F.l1_loss(img_fake, img_a)
         else:
-            gr_loss =F.l1_loss(img_a, img_a)
+            gr_loss = F.l1_loss(img_a, img_a)
 
         sum_loss = gf_loss + self.lambda_rec * gr_loss+ self.lambda_id * id_loss
 
@@ -285,18 +287,9 @@ class CanFG(nn.Module):
 
     def load(self, path):
         states = torch.load(path, map_location=lambda storage, loc: storage)
-        # if 'G' in states:
         self.G.load_state_dict(states['G'])
-        except Exception as e:
-            # 如果发生 ZeroDivisionError 异常，这里的代码会执行
-            print("虚拟身份提取器的模型参数不对")
-
-
-        # if 'D' in states:
         self.D.load_state_dict(states['D'])
-        # if 'optim_G' in states:
         self.optim_G.load_state_dict(states['optim_G'])
-        # if 'optim_D' in states:
         self.optim_D.load_state_dict(states['optim_D'])
 
 
