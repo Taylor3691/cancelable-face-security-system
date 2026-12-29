@@ -1,0 +1,47 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.9.6, pytest-8.4.2, pluggy-1.6.0 -- /Users/admin/Documents/cancelable-face-security-system/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /Users/admin/Documents/cancelable-face-security-system
+collecting ... collected 37 items
+
+tests/test_augmentations.py::test_returns_n_views_with_same_shape_and_valid_range PASSED [  2%]
+tests/test_augmentations.py::test_views_are_reproducible_with_fixed_seeds PASSED [  5%]
+tests/test_auxiliary.py::test_tensor2image_maps_minus1_1_to_0_255 PASSED [  8%]
+tests/test_auxiliary.py::test_tensor2image_adaptive_stretches_to_full_range PASSED [ 10%]
+tests/test_auxiliary.py::test_anon_exp_dir_is_deterministic_and_ignores_runtime_flags PASSED [ 13%]
+tests/test_auxiliary.py::test_build_optimizer_and_lr_schedule_match_defaults PASSED [ 16%]
+tests/test_auxiliary.py::test_collate_fn_stacks_tensors_and_keeps_strings PASSED [ 18%]
+tests/test_inversion_helpers.py::test_get_latents_adds_latent_avg PASSED [ 21%]
+tests/test_inversion_helpers.py::test_get_latents_expands_2d_code_to_18_layers PASSED [ 24%]
+tests/test_inversion_helpers.py::test_pivot_tune_reduces_reconstruction_loss_and_keeps_shape PASSED [ 27%]
+tests/test_inversion_helpers.py::test_generate_noise_shapes_for_1024 PASSED [ 29%]
+tests/test_key_mapping.py::test_integer_key_maps_to_same_integer_seed PASSED [ 32%]
+tests/test_key_mapping.py::test_string_key_maps_to_deterministic_63bit_seed PASSED [ 35%]
+tests/test_key_mapping.py::test_safe_key_tag_removes_unsafe_characters PASSED [ 37%]
+tests/test_key_mapping.py::test_same_key_gives_same_synthetic_code_with_truncation PASSED [ 40%]
+tests/test_latent_mixing.py::test_forward_builds_equation_1_layout PASSED [ 43%]
+tests/test_latent_mixing.py::test_only_identity_layers_are_trainable_by_default PASSED [ 45%]
+tests/test_latent_mixing.py::test_invalid_output_dir_raises PASSED       [ 48%]
+tests/test_latent_mixing.py::test_non_wplus_space_raises PASSED          [ 51%]
+tests/test_latent_mixing.py::test_save_then_do_optim_returns_false PASSED [ 54%]
+tests/test_loss_anonymity.py::test_anon_loss_equals_mean_cosine_with_zero_margin PASSED [ 56%]
+tests/test_loss_anonymity.py::test_anon_loss_is_clamped_to_zero_below_margin PASSED [ 59%]
+tests/test_loss_anonymity.py::test_anon_loss_gradient_flows_only_to_protected_image PASSED [ 62%]
+tests/test_loss_attribute.py::test_attr_loss_sums_token_wise_mean_l1 PASSED [ 64%]
+tests/test_loss_attribute.py::test_attr_loss_clamps_inputs_outside_range PASSED [ 67%]
+tests/test_loss_identity_preservation.py::test_idp_loss_equals_mean_pairwise_l2_distance PASSED [ 70%]
+tests/test_loss_identity_preservation.py::test_idp_loss_is_zero_for_single_image PASSED [ 72%]
+tests/test_loss_identity_preservation.py::test_idp_loss_matches_paper_equation_3 XFAIL [ 75%]
+tests/test_pairing_and_dataset.py::test_pair_unique_maps_each_identity_to_one_distinct_fake PASSED [ 78%]
+tests/test_pairing_and_dataset.py::test_pair_unique_raises_when_not_enough_fakes PASSED [ 81%]
+tests/test_pairing_and_dataset.py::test_celebahq_returns_zero_latent_when_inversion_missing PASSED [ 83%]
+tests/test_pairing_and_dataset.py::test_celebahq_raises_when_nn_map_file_missing PASSED [ 86%]
+tests/test_pairing_and_dataset.py::test_vggface2_same_filename_in_two_identities_shares_one_latent PASSED [ 89%]
+tests/test_preprocessing.py::test_ffhq_quad_is_square_and_centered_as_ffhq_rule PASSED [ 91%]
+tests/test_preprocessing.py::test_ffhq_quad_raises_on_degenerate_landmarks PASSED [ 94%]
+tests/test_preprocessing.py::test_centre_crop_fallback_returns_square_output PASSED [ 97%]
+tests/test_preprocessing.py::test_warp_maps_quad_to_output_size PASSED   [100%]
+
+=========================== short test summary info ============================
+XFAIL tests/test_loss_identity_preservation.py::test_idp_loss_matches_paper_equation_3 - LỆCH BÀI BÁO: ConsistencyLoss chia cho N(N-1)/2 (trung bình các cặp i<j), còn Eq. (3) chia cho N(N-1) => giá trị mã = 2 x Eq. (3).
+======================== 36 passed, 1 xfailed in 5.08s =========================
