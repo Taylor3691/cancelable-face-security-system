@@ -15,10 +15,17 @@ class CelebA(data.Dataset):
     def __init__(self, data_path, mode, max_samples=None):
         super(CelebA, self).__init__()
         self.image_path = data_path
+        exts = ('.png', '.jpg', '.jpeg')
         images = sorted([
             f for f in os.listdir(self.image_path)
-            if f.lower().endswith(('.png', '.jpg', '.jpeg'))
+            if f.lower().endswith(exts)
         ])
+        if not images:
+            images = sorted([
+                os.path.relpath(os.path.join(root, f), self.image_path)
+                for root, _, files in os.walk(self.image_path)
+                for f in files if f.lower().endswith(exts)
+            ])
 
         if mode == 'train':
             self.images = images[:180000]
