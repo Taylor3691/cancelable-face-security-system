@@ -1,5 +1,5 @@
 % !TeX program = xelatex
-\documentclass[12pt,a4paper]{article}
+\documentclass[11pt,a4paper]{article}
 \usepackage[margin=22mm,headheight=16pt]{geometry}
 \usepackage{fontspec}
 \IfFontExistsTF{Times New Roman}{\setmainfont{Times New Roman}}{\setmainfont{TeX Gyre Termes}}
@@ -15,209 +15,73 @@
 \fancyfoot[R]{\sffamily\small\thepage}
 \renewcommand{\refname}{Tài liệu tham khảo}
 \renewcommand{\arraystretch}{1.3}
-\linespread{1.055}
+\setlength{\tabcolsep}{4pt}
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{5pt}
 \setlength{\emergencystretch}{2em}
-\newcommand{\heading}[1]{\section*{\sffamily\color{accent}#1}}
-\newcommand{\topic}[1]{\subsection*{\sffamily #1}}
+\newcommand{\heading}[1]{\par\medskip{\sffamily\bfseries\large\color{accent}#1\par}}
 \begin{document}
 {\sffamily\bfseries\LARGE Bộ dữ liệu và độ đo đánh giá FaceAnonyMixer\par}
-\medskip
-Khi thay khóa, hai ảnh bảo vệ của cùng một người cần khó liên kết với nhau. Khi giữ khóa, hai lần chụp khác nhau vẫn cần xác thực được. Báo cáo này xác định dữ liệu và các phép so khớp cần thiết để kiểm tra đồng thời hai yêu cầu đó.
-\heading{1. Hai bộ dữ liệu gốc}
-\begin{tabularx}{\linewidth}{@{}p{29mm}YY@{}}
+
+\heading{Dữ liệu gốc và tập kiểm thử của bài báo}
+\begin{tabularx}{\linewidth}{@{}lrrY@{}}
 \toprule
-Đặc điểm & \textbf{CelebA-HQ} \cite{hq,kim} & \textbf{VGGFace2} \cite{cao,oxford}\\
+\textbf{Bộ dữ liệu} & \textbf{Số người} & \textbf{Số ảnh gốc} & \textbf{Tập kiểm thử trong bài báo \cite{fam}}\\
 \midrule
-Nguồn & Karras và cộng sự chọn và xử lý ảnh từ CelebA. & Cao và cộng sự thu thập từ Google Images, lọc và kiểm tra nhãn.\\
-Quy mô & 30.000 ảnh, 6.217 danh tính theo thống kê của Kim và cộng sự trên CelebAMask-HQ. & 3.311.286 ảnh, 9.131 danh tính.\\
-Ảnh & Ảnh vuông $1024\times1024$, đã căn chỉnh và tăng độ phân giải. & Ảnh cắt rộng quanh mặt, kích thước thay đổi.\\
-Chia tập & Có thể ánh xạ về phân hoạch CelebA bằng tên ảnh gốc. Cần kiểm tra lại danh tính cho bài toán xác thực. & Huấn luyện gồm 3.141.890 ảnh của 8.631 người. Kiểm thử gồm 169.396 ảnh của 500 người khác.\\
+CelebA-HQ \cite{hq,kim} & 6.217 & 30.000 & 1.215 ảnh của 307 người \cite{na}.\\
+VGGFace2 \cite{cao} & 9.131 & 3.311.286 & 1.500 ảnh, chưa có danh sách người để đối chiếu giữa hai bộ.\\
 \bottomrule
 \end{tabularx}
 
-\topic{Vì sao cần cả hai bộ?}
-CelebA-HQ giúp quan sát tác động của phép biến đổi lên ảnh chân dung đã chuẩn hóa. VGGFace2 có nhiều lần chụp cùng người ở các độ tuổi, góc nhìn và điều kiện chiếu sáng khác nhau. So sánh trên từng bộ cho biết khả năng xác thực sau bảo vệ có duy trì khi điều kiện chụp thay đổi hay không.
+\textbf{Kiểm kê.} Số ảnh và số người kiểm kê khớp số liệu công bố trong bảng. Cả 30.000 ảnh CelebA-HQ đều có kích thước $1024\times1024$. VGGFace2 có 3.141.890 ảnh huấn luyện của 8.631 người và 169.396 ảnh kiểm thử của 500 người khác. Riêng tập kiểm thử có 40.306 kích thước ảnh khác nhau. Nhóm giải mã thành công 100 ảnh mẫu từ mỗi tập trong ba tập trên \cite{auditHQ,labels,auditVGG}.
 
-\topic{Nguồn và điều kiện sử dụng}
-Mã chuẩn bị dữ liệu lấy ảnh từ thư mục \texttt{CelebA-HQ-img} của CelebAMask-HQ. Kích thước $512\times512$ được mô tả cho mặt nạ phân vùng. Ảnh khuôn mặt và mặt nạ cần được kiểm kê riêng. Thỏa thuận CelebAMask-HQ giới hạn mục đích ở nghiên cứu phi thương mại và chỉ cho phép sao chép nội bộ tại cùng một cơ sở trong cùng tổ chức \cite{mask}. Nhãn danh tính gốc do nhóm CelebA cung cấp theo yêu cầu \cite{celeba}.
+\textbf{Tiền xử lý.} Tác giả căn chỉnh và cắt mặt bằng MTCNN nhưng chưa nêu kích thước đầu ra \cite{fam}. Trong mã nhóm dùng, bước nghịch đảo sử dụng SFD để phát hiện mặt và đưa ảnh $256\times256$ vào bộ mã hóa \cite{code}.
 
-Oxford đã gỡ liên kết tải VGGFace2 \cite{oxford}. Bản sao dùng để kiểm kê \cite{auditVGG} chưa nêu rõ giấy phép phân phối lại ảnh. Theo xác nhận của giảng viên được nhóm ghi nhận trong \href{https://github.com/Taylor3691/cancelable-face-security-system/issues/4}{issue số 4}, hai bộ dữ liệu được dùng phục vụ nghiên cứu trong môn học. Nhóm giới hạn quyền truy cập ở phạm vi nội bộ cùng cơ sở.
-\newpage
-\heading{2. Từ dữ liệu gốc đến tập đánh giá}
-\topic{Quy mô công bố và cách lấy mẫu}
-FaceAnonyMixer \cite{fam} dùng hai tập kiểm thử nhỏ hơn nhiều so với dữ liệu gốc. Khi tái lập, cùng số ảnh vẫn có thể cho kết quả khác nếu thay đổi danh tính hoặc lần chụp.
+\textbf{Quyền sử dụng.} Nhóm dùng dữ liệu cho nghiên cứu trong môn học theo xác nhận của giảng viên. CelebAMask-HQ cho phép nghiên cứu phi thương mại và sao chép nội bộ tại cùng một cơ sở của tổ chức \cite{mask,celeba}. Oxford đã gỡ liên kết tải VGGFace2. Bản sao chưa nêu rõ quyền phân phối lại \cite{oxford,auditVGG}. Nhóm giới hạn truy cập \href{https://drive.google.com/drive/folders/18AKEbJ5ZkxEXgWiuT6xel_c-g2GgE3rk}{thư mục dữ liệu trên Drive} trong nội bộ.
 
-\begin{tabularx}{\linewidth}{@{}p{26mm}YY@{}}
-\toprule
- & \textbf{Bài báo, mục 4.1} & \textbf{Mã của nhóm, chế độ \texttt{paper}} \cite{code}\\
-\midrule
-CelebA-HQ & 1.215 ảnh của 307 người, theo giao thức của Na và cộng sự \cite{na}. &
-Sắp theo chỉ số ảnh HQ, ánh xạ về tên ảnh CelebA rồi tra nhãn người. Với mỗi người có $n\ge15$ ảnh, giữ $n-\lfloor0{,}8n\rfloor$ ảnh cuối.\\
-VGGFace2 & 1.500 ảnh. Tác giả nhắc đến cùng các danh tính nhưng không kèm danh sách hay bảng ánh xạ giữa hai bộ. &
-Mặc định chọn ngẫu nhiên 300 người, mỗi người 5 ảnh, seed 42. Khi có đủ ảnh, tổng là 1.500.\\
-\bottomrule
-\end{tabularx}
+\heading{Giao thức xác thực 1:1 đề xuất}
+Nhóm tách danh tính giữa huấn luyện, hiệu chỉnh ngưỡng và kiểm thử, với seed 42. Trên CelebA-HQ, với mỗi người có $n\ge15$ ảnh, lấy $\lceil n/5\rceil$ ảnh cuối theo chỉ số HQ để kiểm thử. Cách này cho đúng 1.215 ảnh của 307 người. Tập hiệu chỉnh dùng toàn bộ ảnh của 300 người khác có 2--14 ảnh. Trên VGGFace2, chia 500 người thuộc tập kiểm thử gốc thành 300 người kiểm thử và 200 người hiệu chỉnh, mỗi người lấy 5 ảnh. Đây là cách nhóm tái tạo quy mô 1.500 ảnh \cite{code}.
 
-Báo cáo Seminar 1 của nhóm diễn giải tập VGGFace2 là cùng 307 người với CelebA-HQ. Con số này cần danh sách đối chiếu để xác nhận. Việc lấy ngẫu nhiên 300 người trong mã chỉ tái tạo quy mô ảnh. Vì vậy nhóm sẽ trình bày kết quả riêng cho từng bộ.
+\heading{Độ đo và lý do lựa chọn}
+\textbf{Độ đo của tác giả.} FaceAnonyMixer \cite{fam} báo cáo PSR cho ẩn danh, chống liên kết và chống đảo ngược tại FMR $0{,}1\%$, $0{,}01\%$ và $0{,}001\%$, cùng trung bình và độ lệch chuẩn PSR qua năm khóa. Tác giả dùng EER, ROC và AUC cho xác thực, $D_{\leftrightarrow}^{\mathrm{sys}}$ cho khả năng liên kết \cite{gb}, FID cho chất lượng ảnh \cite{fid} và điểm tin cậy Face++ cho so khớp thương mại.
 
-\topic{Kích thước ảnh ở từng công đoạn}
-Bài báo mô tả phát hiện, căn chỉnh và cắt mặt bằng MTCNN trước khi đánh giá nhận dạng \cite{fam}. Tác giả chưa nêu kích thước đầu ra của bước này. Trong kho của nhóm, quy trình nghịch đảo ảnh có các bước sau \cite{code}.
-
-\begin{enumerate}
-\item \texttt{prepare\_dataset.py} tổ chức ảnh theo danh tính bằng thao tác sao chép hoặc di chuyển, giữ nguyên kích thước tệp ảnh nguồn.
-\item \texttt{FaceAligner} dùng bộ phát hiện SFD và các điểm mốc để căn chỉnh về $256\times256$. Khi không căn chỉnh được, mã có nhánh cắt giữa và đổi kích thước.
-\item \texttt{invert.py} đưa ảnh $256\times256$ vào bộ mã hóa. Mô hình sinh StyleGAN2-FFHQ được cấu hình ở $1024\times1024$.
-\end{enumerate}
-Khi báo cáo kết quả cần ghi riêng số ảnh phải dùng nhánh dự phòng. Sai lệch căn chỉnh có thể làm giảm điểm tương đồng ngay cả trước khi áp dụng bảo vệ.
-\newpage
-\heading{3. Kiểm kê dữ liệu ngày 28/12/2026}
-\topic{Phương pháp kiểm tra}
-Nhóm đọc trực tiếp các tệp nén bằng Python. Với CelebA-HQ, nhóm ghép bảng ánh xạ HQ với \texttt{identity\_CelebA.txt} theo tên tệp gốc \cite{auditHQ,labels}. Với VGGFace2, nhóm đếm đường dẫn theo thư mục người trong \texttt{train\_list.txt} và \texttt{test\_list.txt} \cite{auditVGG}. Giao của hai tập mã người có kích thước 0.
-
-\begin{tabularx}{\linewidth}{@{}Yrrr@{}}
-\toprule
-\textbf{Nguồn kiểm tra} & \textbf{Ảnh công bố} & \textbf{Đếm được} & \textbf{Danh tính}\\
-\midrule
-CelebA-HQ, tệp JPEG & 30.000 & 30.000 & 6.217\\
-VGGFace2, danh sách train & 3.141.890 & 3.141.890 & 8.631\\
-VGGFace2, danh sách test & 169.396 & 169.396 & 500\\
-VGGFace2, tệp JPEG train & 3.141.890 & 3.141.890 & 8.631\\
-VGGFace2, tệp JPEG test & 169.396 & 169.396 & 500\\
-\bottomrule
-\end{tabularx}
-
-\topic{Kết quả trên ảnh thực tế}
-\textbf{CelebA-HQ.} Cả 30.000 ảnh JPEG trong \texttt{CelebA-HQ-img} đều có kích thước $1024\times1024$. Mỗi người có từ 1 đến 28 ảnh. Khi áp dụng lại điều kiện $n\ge15$ và lấy phần cuối mỗi danh tính như mục 2, nhóm thu được đúng 307 người và 1.215 ảnh. Kết quả xác nhận quy mô. Việc xác nhận từng tệp trùng với thực nghiệm gốc còn cần danh sách của tác giả.
-
-\textbf{VGGFace2.} Toàn bộ tên ảnh trong danh sách test đều có trong kho nén test. Mỗi người có từ 98 đến 761 ảnh. Đọc phần đầu của 169.396 tệp JPEG cho thấy 40.306 cặp chiều rộng và chiều cao khác nhau. Hai ảnh có diện tích nhỏ nhất và lớn nhất lần lượt là $26\times30$ và $3590\times3744$ pixel. Kích thước sau căn chỉnh vì vậy cần được ghi riêng.
-
-\textbf{Kiểm tra giải mã.} Sử dụng \texttt{random.Random(42).sample}, nhóm chọn 100 ảnh từ mỗi tập. Với CelebA-HQ và VGGFace2 test, nhóm lấy mẫu trên danh sách đường dẫn đã sắp xếp. Với VGGFace2 train, nhóm lấy mẫu theo vị trí ảnh trong luồng giải nén. Pillow giải mã được cả 300 ảnh mẫu. Khi duyệt toàn bộ kho train, số ảnh của từng người đều khớp với danh sách train.
-
-\topic{Lưu trữ nội bộ}
-Trong \href{https://drive.google.com/drive/folders/18AKEbJ5ZkxEXgWiuT6xel_c-g2GgE3rk}{Seminar2-Datasets}, mở \href{https://drive.google.com/drive/folders/1iQz5dsc2T1eXs6sPFKoJFQHVSEINfddr}{CelebA-HQ} để lấy tệp ZIP hoặc \href{https://drive.google.com/drive/folders/1XHDWNK5VOyergIZdHrUwzYVotsca8SVY}{VGGFace2} để lấy hai danh sách ảnh, kho test và các phần của kho train. Để khôi phục kho train, đặt đủ 19 phần trong cùng thư mục, chọn \texttt{vggface2\_train.tar.gz.001} trong 7-Zip File Manager rồi dùng \textit{File / Combine files}. Kiểm tra tệp ghép có 37.909.212.476 byte trước khi giải nén.
-
-\newpage
-\heading{4. Giao thức xác thực 1:1 đề xuất}
-\topic{Chia tập theo người}
-Nhóm đề xuất đánh giá các mô hình đã huấn luyện sẵn. Nếu cần huấn luyện bổ sung, chỉ dùng người ngoài hai tập hiệu chỉnh ngưỡng (validation) và kiểm thử (test). Quy tắc này kiểm soát phần dữ liệu do nhóm chia. Khả năng trùng với dữ liệu tiền huấn luyện phụ thuộc vào danh sách mà nhà phát hành mô hình công bố.
-
-\textbf{CelebA-HQ.} Giữ 1.215 ảnh test của 307 người theo mục 2. Loại toàn bộ ảnh còn lại của 307 người này khỏi train và validation. Từ 4.209 người có 2--14 ảnh, sắp mã người dạng chuỗi theo thứ tự từ điển, xáo trộn bằng \texttt{random.Random(42).shuffle}, chọn 300 người đầu cho validation và dùng toàn bộ ảnh của họ.
-
-\textbf{VGGFace2.} Giữ riêng tập train gốc. Trong 500 người thuộc tập test gốc, dùng thứ tự xáo trộn theo mã ở mục 2 để chọn 300 người cho test và 200 người còn lại cho validation. Với mỗi người lấy 5 ảnh khác nhau, ưu tiên tái hiện đúng thứ tự lấy mẫu test trong mã trước khi lấy mẫu validation. Lưu danh sách ảnh đã chọn để dùng chung giữa các mô hình.
-
-\topic{Đếm cặp trước khi xử lý ảnh}
-Với $n_i$ ảnh của người $i$ và $N=\sum_i n_i$, mỗi cặp gồm hai lần chụp khác nhau, chỉ tính một lần. Cặp cùng người (genuine) và khác người (impostor) có số lượng
+\textbf{Độ đo nhóm chọn.} Với cùng khóa ứng dụng, nhóm ghép hai ảnh khác nhau của cùng người thành cặp genuine ($G$), khác người thành cặp impostor ($I$). Chấp nhận khi điểm cosine $s\ge\tau$. Nhóm tính \cite{hb}
 \[
-  N_G=\sum_i\binom{n_i}{2},\qquad N_I=\binom{N}{2}-N_G.
+ \mathrm{FMR}=\frac{\#\{j\in I:s_j\ge\tau\}}{|I|},\quad
+ \mathrm{FNMR}=\frac{\#\{j\in G:s_j<\tau\}}{|G|},\quad
+ \mathrm{TAR}=1-\mathrm{FNMR}.
 \]
-\begin{tabularx}{\linewidth}{@{}Yrrrr@{}}
+\textbf{Xác thực.} So sánh ảnh gốc và ảnh đã bảo vệ qua ROC (TAR theo FMR), diện tích AUC và EER tại điểm FMR bằng FNMR. TAR tại FMR mục tiêu cho biết bao nhiêu lượt xác thực đúng được chấp nhận khi giới hạn nhận nhầm. Với từng bộ dữ liệu, mô hình và loại so khớp, chọn ngưỡng thấp nhất trong các điểm quan sát trên tập hiệu chỉnh sao cho FMR không vượt $0{,}1\%$, rồi cố định khi kiểm thử.
+
+\textbf{Bảo vệ.} Với tập cặp $P$ cần tránh khớp, $\mathrm{PSR}=100\,\#\{j\in P:s_j<\tau\}/|P|$ (\%). Nhóm đo riêng cặp gốc–bảo vệ để đánh giá ẩn danh và cặp cùng ảnh qua hai khóa để đánh giá khả năng chống liên kết. Đọc PSR cùng TAR giúp phát hiện trường hợp che giấu tốt nhưng khó xác thực lại.
+\newpage
+\heading{Phụ lục kiểm chứng}
+\small
+\textbf{Số cặp dự kiến.} Đếm mỗi cặp một lần trước khi loại ảnh lỗi. Với $n_i$ ảnh của người $i$, $|G|=\sum_i\binom{n_i}{2}$ và $|I|=\binom{\sum_i n_i}{2}-|G|$.
+\par\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
 \toprule
-\textbf{Tập dự kiến} & \textbf{Người} & \textbf{Ảnh} & \textbf{Genuine} & \textbf{Impostor}\\
+ & \multicolumn{2}{c}{\textbf{Hiệu chỉnh}} & \multicolumn{2}{c}{\textbf{Kiểm thử}}\\
+\textbf{Bộ dữ liệu} & Genuine & Impostor & Genuine & Impostor\\
 \midrule
-CelebA-HQ validation & 300 & 1.583 & 4.949 & 1.247.204\\
-CelebA-HQ test & 307 & 1.215 & 1.854 & 735.651\\
-VGGFace2 validation & 200 & 1.000 & 2.000 & 497.500\\
-VGGFace2 test & 300 & 1.500 & 3.000 & 1.121.250\\
+CelebA-HQ & 4.949 & 1.247.204 & 1.854 & 735.651\\
+VGGFace2 & 2.000 & 497.500 & 3.000 & 1.121.250\\
 \bottomrule
-\end{tabularx}
+\end{tabular*}
 
-\topic{Điều kiện khóa và đối chứng}
-Để đo xác thực, so sánh ảnh gốc với ảnh gốc, rồi lặp lại trên ảnh bảo vệ với cùng khóa ứng dụng cho cả hai loại cặp \cite{fam}. Giữ nguyên các cặp khi đối chiếu. Mã \texttt{pair\_unique.py} mặc định gán một khuôn mặt giả riêng cho mỗi người. Nếu dùng cấu hình này, báo cáo riêng vì khác khóa giữa người có thể giúp phân biệt các cặp impostor. Ghi lại số ảnh lỗi và tính lại số cặp còn hợp lệ sau xử lý.
-\newpage
-\heading{5. Các phép đo của FaceAnonyMixer}
-Bài báo sử dụng bốn bộ nhận dạng IRSE50, IR152, FaceNet và MobileFace. Mỗi mô hình có thang điểm riêng. Việc so sánh tỷ lệ bảo vệ tại cùng mức FMR giúp đặt các mô hình ở cùng mức chấp nhận nhầm mục tiêu \cite{fam}.
+Với 497.500 cặp impostor hiệu chỉnh của VGGFace2, FMR $0{,}001\%$ chỉ cho phép tối đa 4 lỗi. Ở mức $0{,}1\%$, con số này là 497, nên kết quả ít nhạy hơn với từng lỗi. Khi đo PSR ẩn danh, nhóm hiệu chỉnh bằng cặp khác người trên ảnh gốc. Khi đo liên kết, nhóm dùng cặp khác người qua hai khóa.
 
-\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{34mm}Y>{\raggedright\arraybackslash}p{38mm}@{}}
-\toprule
-\textbf{Mục tiêu} & \textbf{Dữ liệu so khớp hoặc thống kê} & \textbf{Độ đo của tác giả}\\
-\midrule
-Ẩn danh & Ảnh gốc và ảnh bảo vệ tương ứng. & PSR cao (Bảng 1).\\
-Không liên kết & Cùng ảnh đầu vào được bảo vệ bằng hai khóa khác nhau. So sánh thêm phân phối điểm cùng người và khác người qua khóa. & PSR cao (Bảng 2), $D_{\leftrightarrow}^{\rm sys}$ thấp (Hình 5).\\
-Chống đảo ngược & Ảnh tái tạo và ảnh gốc. & PSR cao (Bảng 4).\\
-Bảo toàn xác thực & So khớp các lần chụp cùng người và khác người trong cùng điều kiện khóa. & EER thấp, AUC cao (Bảng 5), ROC (Hình 8).\\
-Chất lượng ảnh & So sánh phân phối đặc trưng ảnh thật và ảnh sinh. & FID thấp (mục 4.1).\\
-Đối chiếu thương mại & Điểm tương đồng trung bình giữa ảnh gốc và ảnh bảo vệ do Face++ trả về. & Điểm tin cậy thấp (Bảng 3).\\
-Ổn định khi đổi khóa & PSR qua năm khóa ngẫu nhiên trên IR152. & Trung bình cao, độ lệch chuẩn thấp (Bảng 6).\\
-\bottomrule
-\end{tabularx}
+\textbf{Tệp trên Drive.} \href{https://drive.google.com/drive/folders/1iQz5dsc2T1eXs6sPFKoJFQHVSEINfddr}{CelebA-HQ} nằm trong thư mục \texttt{CelebA-HQ-img} của bản ZIP. Với \href{https://drive.google.com/drive/folders/1XHDWNK5VOyergIZdHrUwzYVotsca8SVY}{VGGFace2}, đặt đủ 19 phần cạnh nhau, chọn \texttt{vggface2\_train.tar.gz.001} trong 7-Zip File Manager và dùng \textit{File / Combine files}. Kiểm tra SHA-256 sau khi ghép.
 
-\topic{Vì sao cần đo cả bảo vệ và xác thực?}
-Ở FMR $0{,}1\%$, Bảng 1 của bài báo ghi PSR ẩn danh trên CelebA-HQ đạt $99{,}51\%$ với FaceNet nhưng chỉ $46{,}83\%$ với MobileFace. Mức chênh $52{,}68$ điểm phần trăm cho thấy cần báo cáo từng bộ nhận dạng. Đây cũng là hạn chế nhóm đã nêu ở Seminar 1.
-
-Một phép biến đổi tạo ra khuôn mặt ngẫu nhiên cho từng ảnh có thể đạt PSR cao nhưng khiến cùng một người bị từ chối khi xác thực lại. Do đó nhóm chọn PSR cho bảo vệ và đo song song hiệu năng xác thực trước và sau biến đổi. Các kết quả trên là số liệu của tác giả \cite{fam}.
-\newpage
-\heading{6. Độ đo nhóm chọn và cách tính}
-\topic{Xác thực với cùng khóa}
-Với hai vector đặc trưng khác không $u,v$, nhóm dùng điểm cosine $s=u^\top v/(\|u\|_2\|v\|_2)$ và chấp nhận khi $s\ge\tau$. Gọi $G,I$ là các tập cặp genuine và impostor, $s_j$ là điểm của cặp $j$ và $\mathbf{1}$ là hàm chỉ báo. Theo cách đánh giá ở mức so khớp \cite{hb},
-\begin{align*}
- \mathrm{FMR}(\tau)&=\frac{1}{|I|}\sum_{j\in I}\mathbf{1}[s_j\ge\tau],&
- \mathrm{FNMR}(\tau)&=\frac{1}{|G|}\sum_{j\in G}\mathbf{1}[s_j<\tau],\\
- \mathrm{TAR}(\tau)&=1-\mathrm{FNMR}(\tau). &&
-\end{align*}
-FMR đo tỷ lệ nhận nhầm người khác. FNMR đo tỷ lệ bỏ sót người thật. TAR cho biết tỷ lệ người thật được chấp nhận trên các cặp hợp lệ. Nếu có lỗi thu nhận hoặc đăng ký, nhóm báo cáo riêng tỷ lệ lỗi trên tổng số lần thử ở từng bước.
-
-\textbf{ROC, AUC và EER.} Quét ngưỡng cho đường ROC có hoành độ FMR và tung độ TAR. Với $x$ là FMR, $\mathrm{AUC}=\int_0^1\mathrm{TAR}(x)\,dx$ được tính bằng quy tắc hình thang. EER là giá trị chung khi FMR bằng FNMR, nội suy tuyến tính qua hai điểm kề nhau nếu cần. AUC càng lớn và EER càng nhỏ thì hai loại cặp càng dễ phân biệt. Hai đại lượng này giúp đối chiếu Bảng 5 của bài báo. Ngưỡng tại EER chỉ dùng để mô tả đường cong.
-
-\textbf{TAR tại FMR cố định.} Một hệ thống có AUC cao vẫn có thể từ chối nhiều người thật khi yêu cầu FMR rất thấp. Nhóm dùng TAR tại ngưỡng đã hiệu chỉnh để đánh giá trực tiếp tình huống này. Khi mỗi giao dịch gồm một lần so khớp hợp lệ, chỉ tiêu này tương ứng với TAR@FAR trong đề Seminar 2. FAR và FRR ở mức giao dịch còn phụ thuộc vào chính sách thử lại và xử lý lỗi.
-
-\topic{Chọn ngưỡng trên validation}
-Với từng bộ dữ liệu và bộ nhận dạng, chọn ngưỡng nhỏ nhất trong các điểm impostor validation phân biệt và $+\infty$ sao cho $\mathrm{FMR}_{val}\le\alpha$. Giữ nguyên ngưỡng đó khi tính $\mathrm{TAR}_{test}(\tau_\alpha)$ và báo cáo kèm $\mathrm{FMR}_{test}(\tau_\alpha)$ thực đạt. Hiệu chỉnh theo từng miền ảnh cho xác thực gốc và xác thực đã bảo vệ.
-
-Nhóm chọn $\alpha=0{,}1\%$ làm mức chính, $0{,}01\%$ làm mức bổ sung. Với 497.500 cặp impostor validation VGGFace2, mức $0{,}001\%$ cho phép tối đa 4 lần khớp nhầm. Một thay đổi nhỏ ở đuôi phân phối có thể làm dịch ngưỡng đáng kể. Vì vậy chỉ báo cáo mức này để tham khảo cùng số lỗi thực tế. Các cặp dùng chung ảnh có thể phụ thuộc nhau.
-
-\newpage
-\heading{7. Đánh giá khả năng bảo vệ}
-\topic{Tỷ lệ bảo vệ thành công tại FMR mục tiêu}
-Gọi $P$ là tập cặp cần tránh khớp. Tại ngưỡng đã cố định từ validation, nhóm tính
-\[
- \mathrm{PSR}_{P}@\alpha=\frac{100}{|P|}\sum_{j\in P}\mathbf{1}[s_j<\tau_\alpha]\quad(\%).
-\]
-Với phép bảo vệ $B_k$ theo khóa $k$, nhóm báo cáo riêng hai kết quả chính.
-\begin{itemize}
-\item \textbf{Ẩn danh.} Dùng cặp $(x,B_k(x))$ và ngưỡng từ cặp impostor ảnh gốc. PSR cao nghĩa là ít ảnh bảo vệ bị nhận ra qua danh tính gốc.
-\item \textbf{Không liên kết.} Dùng cặp $(B_k(x),B_{k'}(x))$ với $k\ne k'$ và ngưỡng từ ảnh bảo vệ khác người qua hai khóa trên validation. PSR cao nghĩa là khó liên kết cùng ảnh qua hai lần cấp khóa.
-\end{itemize}
-Với mỗi cặp khóa, mỗi ảnh test hợp lệ đóng góp một cặp cho phép đo khác khóa. Cùng công thức PSR được tác giả áp dụng cho cặp ảnh gốc và ảnh tái tạo khi đo khả năng chống đảo ngược. Hai phép đo nhóm chọn ở trên chỉ đánh giá ẩn danh và liên kết.
-
-\topic{Hai độ đo bổ sung}
-\textbf{Khả năng liên kết trên toàn miền điểm.} Theo Gómez-Barrero và cộng sự \cite{gb}, gọi $p_m,p_n$ là mật độ điểm qua hai khóa của cặp cùng người và khác người. Với xác suất tiên nghiệm bằng nhau, nhóm dùng
-\[
- D_{\leftrightarrow}^{\mathrm{sys}}=\int p_m(s)
- \max\!\left(0,\frac{p_m(s)-p_n(s)}{p_m(s)+p_n(s)}\right)\,ds .
-\]
-Ước lượng hai mật độ bằng cùng các khoảng điểm, bỏ khoảng rỗng ở cả hai phân phối. Chỉ số gần 0 cho thấy khó liên kết qua điểm so khớp. Chỉ số này bổ sung cho PSR vốn phụ thuộc một ngưỡng.
-
-\textbf{Chất lượng ảnh.} Với trung bình $\mu$ và hiệp phương sai $\Sigma$ của đặc trưng Inception trên ảnh gốc $r$ và ảnh bảo vệ $p$, nhóm dùng \cite{fid}
-\[
- \mathrm{FID}=\|\mu_r-\mu_p\|_2^2+
- \operatorname{tr}\!\left(\Sigma_r+\Sigma_p-
- 2(\Sigma_r^{1/2}\Sigma_p\Sigma_r^{1/2})^{1/2}\right).
-\]
-FID thấp cho thấy hai phân phối gần nhau. Để so sánh công bằng, dùng cùng số mẫu và tiền xử lý. Với tập nhỏ, FID chỉ là chỉ báo bổ trợ.
-
-\textbf{Kết luận.} Đối chiếu PSR với TAR tại mức FMR đã chọn giúp phát hiện trường hợp tăng khả năng ẩn danh nhưng làm giảm xác thực. Báo cáo từng mô hình trên từng bộ dữ liệu sẽ cho thấy mức đánh đổi này rõ hơn số trung bình.
-\newpage
 \begingroup
 \footnotesize
+\begin{tabular}{@{}ll@{}}
+CelebAMask-HQ & \texttt{5dc46a36cba18d216b9a031902508b1398e7e4c545bbc9699bec32412c530ca6}\\
+VGGFace2 test & \texttt{6ddf619f4d8a472dec49030783534a42e4743cf57d04a76aaaae50bca7e16b44}\\
+VGGFace2 train & \texttt{0e7ecc1bec3e8ae402b79db927510abaff386a91ea1b223d5c83e995bc4d28af}\\
+\end{tabular}
 \setlength{\parskip}{2pt}
-\urlstyle{same}
 \bibliographystyle{IEEEtran}
 \bibliography{references}
-\topic{Đối chiếu tính toàn vẹn của dữ liệu}
-Dùng SHA-256 kiểm tra các tệp tải từ Drive. Với VGGFace2 train, tính trên tệp đã ghép theo thứ tự từ 001 đến 019. Mỗi mã dưới đây gồm 64 ký tự, đọc nối hai dòng.
-
-\textbf{CelebAMask-HQ} (3.153.930.546 byte)\par
-{\small\ttfamily 5dc46a36cba18d216b9a031902508b13\\98e7e4c545bbc9699bec32412c530ca6\par}
-
-\textbf{VGGFace2 test} (2.028.325.313 byte)\par
-{\small\ttfamily 6ddf619f4d8a472dec49030783534a42\\e4743cf57d04a76aaaae50bca7e16b44\par}
-
-\textbf{VGGFace2 train} (37.909.212.476 byte)\par
-{\small\ttfamily 0e7ecc1bec3e8ae402b79db927510aba\\ff386a91ea1b223d5c83e995bc4d28af\par}
-
-
 \endgroup
 \end{document}
