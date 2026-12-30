@@ -23,7 +23,6 @@ import argparse
 import json
 import os
 import os.path as osp
-import shutil
 from collections import defaultdict
 
 import torch

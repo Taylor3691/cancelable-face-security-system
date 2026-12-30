@@ -20,7 +20,6 @@ Usage
 """
 
 import argparse
-import math
 import os
 import os.path as osp
 
@@ -64,15 +63,6 @@ def _get_latents(e4e: pSp, x: torch.Tensor) -> torch.Tensor:
     if codes.ndim == 2:
         codes = codes.unsqueeze(1).repeat(1, 18, 1)
     return codes
-
-
-def _generate_noise(device: str, resolution: int = 1024):
-    noise = []
-    for i in range(int(math.log2(resolution)) - 1):
-        size = 2 ** (i + 2)
-        noise += [torch.randn(1, 1, size, size, device=device),
-                  torch.randn(1, 1, size, size, device=device)]
-    return noise
 
 
 def _pivot_tune(G, e4e, w_init, real_img, num_steps, lr, percept, device):
