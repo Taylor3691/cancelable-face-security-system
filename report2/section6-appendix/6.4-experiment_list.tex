@@ -1,0 +1,67 @@
+% Phụ lục D: Danh sách chi tiết các thực nghiệm dự kiến
+% Phụ trách: Hoàng Ngọc (23120146)
+\clearpage
+\section{Danh sách chi tiết các thực nghiệm dự kiến}
+\label{app:experiment_list}
+
+Bảng~\ref{tab:experiment_list} trình bày chi tiết nội dung thực hiện và mục đích của toàn bộ 12 thực nghiệm dự kiến (được tóm tắt theo nhóm tại Mục~\ref{sec:experiments_demo}), thực hiện trên hai bộ dữ liệu CelebA-HQ và VGGFace2 (lược bỏ thực nghiệm qua Face++ API).
+
+\begin{spacing}{1.05}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{longtable}{@{}C{0.9cm}P{3.1cm}P{5.8cm}P{4.8cm}@{}}
+\caption[Danh sách chi tiết nội dung và mục đích các thực nghiệm dự kiến]{Nội dung thực hiện và mục đích của 12 thực nghiệm dự kiến (chia theo bốn nhóm).}
+\label{tab:experiment_list} \\
+\toprule
+\textbf{Mã} & \textbf{Tên thực nghiệm} & \textbf{Nội dung thực hiện} & \textbf{Mục đích} \\
+\midrule
+\endfirsthead
+\multicolumn{4}{@{}l}{\textit{\tablename~\thetable{} (tiếp theo)}} \\
+\toprule
+\textbf{Mã} & \textbf{Tên thực nghiệm} & \textbf{Nội dung thực hiện} & \textbf{Mục đích} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{4}{r@{}}{\textit{Xem tiếp trang sau}} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+\multicolumn{4}{@{}l}{\textbf{Nhóm 1: Đánh giá theo 4 tiêu chí chuẩn ISO/IEC 24745 (4 thực nghiệm)}} \\
+\midrule
+\texttt{TN1} & Bảo toàn hiệu năng nhận dạng & So khớp 1:1 ảnh bảo vệ cùng khóa trên 4 mô hình hộp đen (IRSE50, IR152, FaceNet, MobileFace); tính EER, AUC, TAR@FMR và vẽ ROC/DET (đối chiếu ảnh gốc và CanFG \cite{wang2024canfg}). & Kiểm chứng chuẩn ISO về duy trì độ chính xác xác thực: đảm bảo quá trình bảo vệ không làm suy giảm khả năng nhận diện chính chủ. \\
+\addlinespace[3pt]
+\texttt{TN2} & Tính không thể liên kết (Unlinkability) & Sinh ảnh bảo vệ của cùng một người với hai khóa độc lập ($\mathbf{k}_1 \neq \mathbf{k}_2$); tính PSR@FMR tại 3 mức $\{0.1\%, 0.01\%, 0.001\%\}$ và chỉ số Gomez-Barrero $D_{\leftrightarrow}^{\text{sys}}$ \cite{gomezbarrero2017}. & Kiểm chứng chuẩn ISO về chống liên kết chéo: xác nhận mẫu bảo vệ giữa các ứng dụng/khóa khác nhau không thể bị khớp lại thành cùng một người. \\
+\addlinespace[3pt]
+\texttt{TN3} & Tính không thể đảo ngược (Irreversibility) & Thực hiện hai kịch bản tấn công khôi phục ảnh gốc từ ảnh bảo vệ khi kẻ tấn công biết khóa: (i) thay ngược tầng tiềm ẩn và (ii) huấn luyện mạng dịch ảnh \textit{pix2pix}; đo PSR@FMR. & Kiểm chứng chuẩn ISO về chống khôi phục: đánh giá mức độ an toàn của đặc trưng danh tính gốc ngay cả trong kịch bản lộ khóa. \\
+\addlinespace[3pt]
+\texttt{TN4} & Tính khả hủy và ổn định theo khóa (Revocability) & Hủy khóa cũ và cấp lại 5 khóa ngẫu nhiên độc lập (\texttt{seed 42--46}); đo trung bình $\pm$ độ lệch chuẩn PSR@FMR qua các khóa. & Kiểm chứng chuẩn ISO về khả năng hủy--cấp lại nhanh không cần huấn luyện lại và độ ổn định bảo vệ không phụ thuộc vào chọn khóa. \\
+\midrule
+
+\multicolumn{4}{@{}l}{\textbf{Nhóm 2: Các thực nghiệm tái lập bổ sung, không gồm API (2 thực nghiệm)}} \\
+\midrule
+\texttt{TN5} & Khả năng ẩn danh danh tính gốc & So khớp ảnh gốc với ảnh bảo vệ của cùng người trên 4 mô hình nhận dạng hộp đen; đo PSR@FMR tại 3 mức $\{0.1\%, 0.01\%, 0.001\%\}$ và đối chiếu với CanFG. & Kiểm chứng mức độ che giấu danh tính thật của ảnh bảo vệ trước các hệ thống nhận dạng độc lập (thay thế trực tiếp phần kiểm tra API thương mại). \\
+\addlinespace[3pt]
+\texttt{TN6} & Chất lượng thị giác ảnh bảo vệ & Tính khoảng cách Fréchet Inception Distance (FID \cite{heusel2017fid}) giữa phân phối ảnh bảo vệ và ảnh thật; đối chiếu trực quan và định lượng với CanFG. & Đánh giá độ tự nhiên, độ chân thực khuôn mặt và khả năng bảo toàn thuộc tính biểu cảm, ánh sáng, phông nền của ảnh sau bảo vệ. \\
+\midrule
+
+\multicolumn{4}{@{}l}{\textbf{Nhóm 3: Nghiên cứu loại bỏ (Ablation) trên từng hàm mất mát (3 thực nghiệm)}} \\
+\midrule
+\texttt{TN7} & Ablation: loại bỏ $\mathcal{L}_{\text{anon}}$ & Đặt $\lambda_1 = 0$ trong hàm mục tiêu, giữ nguyên $\mathcal{L}_{\text{idp}}, \mathcal{L}_{\text{attr}}$; đánh giá định tính và đo PSR@FMR so với cấu hình đầy đủ. & Cô lập vai trò của ràng buộc trực giao hóa danh tính gốc $\mathcal{L}_{\text{anon}}$ đối với mức độ ẩn danh và chống rò rỉ định danh. \\
+\addlinespace[3pt]
+\texttt{TN8} & Ablation: loại bỏ $\mathcal{L}_{\text{idp}}$ & Đặt $\lambda_2 = 0$, giữ nguyên $\mathcal{L}_{\text{anon}}, \mathcal{L}_{\text{attr}}$; đánh giá định tính và đo EER/AUC so với cấu hình đầy đủ. & Cô lập vai trò của ràng buộc gom cụm cùng người cùng khóa $\mathcal{L}_{\text{idp}}$ đối với khả năng duy trì hiệu năng xác thực. \\
+\addlinespace[3pt]
+\texttt{TN9} & Ablation: loại bỏ $\mathcal{L}_{\text{attr}}$ & Đặt $\lambda_3 = 0$, giữ nguyên $\mathcal{L}_{\text{anon}}, \mathcal{L}_{\text{idp}}$; đánh giá định tính và đo FID so với cấu hình đầy đủ. & Cô lập vai trò của ràng buộc bảo toàn thuộc tính FaRL $\mathcal{L}_{\text{attr}}$ đối với biểu cảm, hướng nhìn và độ tự nhiên thị giác. \\
+\midrule
+
+\multicolumn{4}{@{}l}{\textbf{Nhóm 4: Kiểm chứng hạn chế và cải tiến nhóm đề xuất (3 thực nghiệm)}} \\
+\midrule
+\texttt{TN10} & Khảo sát chi phí suy luận theo $T$ và \texttt{\_pivot\_tune} & Đo thời gian (giây/ảnh), VRAM cực đại và các chỉ số PSR@FMR, EER, AUC, FID khi thay đổi số bước tối ưu $T \in \{0, 10, 20, 30, 50\}$ và bật/tắt \texttt{\_pivot\_tune}. & Kiểm chứng định lượng Hạn chế 1 (độ trễ và chi phí bộ nhớ của vòng lặp tối ưu suy luận) và xác định đường cong đánh đổi tốc độ--bảo mật. \\
+\addlinespace[3pt]
+\texttt{TN11} & Đánh giá cơ chế tối ưu nhanh đề xuất & So sánh phiên bản nhóm đề xuất (dừng sớm khi $\mathcal{L}_{\text{anon}} = 0$ và $\mathcal{L}_{\text{total}}$ hội tụ, cắt giảm \texttt{\_pivot\_tune}, khảo sát MLP ánh xạ một lượt) với mã gốc về thời gian, VRAM, PSR, EER, AUC, FID. & Chứng minh hiệu quả của cải tiến chính (gắn Hạn chế 1): giảm mạnh thời gian suy luận và VRAM trong khi vẫn bảo toàn bảo mật và độ chính xác. \\
+\addlinespace[3pt]
+\texttt{TN12} & Kiểm chứng MobileFaceNet \& mở rộng $\mathcal{L}_{\text{anon}}$ & Phân tích mức sụt giảm PSR và phân phối cosine trên MobileFaceNet \cite{chen2018mobileface}; thử nghiệm kết hợp thêm MobileFaceNet cùng ArcFace trong $\mathcal{L}_{\text{anon}}$ trên tập mẫu nhỏ. & Kiểm chứng Hạn chế 2 (rò rỉ đặc trưng cục bộ trên mạng nhẹ) và đánh giá mức phục hồi PSR mà không làm suy giảm EER của mở rộng bổ trợ. \\
+\midrule
+\multicolumn{4}{@{}r}{\textbf{Tổng cộng: 12 thực nghiệm (4 ISO + 2 bổ sung + 3 Ablation + 3 hạn chế--cải tiến)}} \\
+\end{longtable}
+\end{spacing}

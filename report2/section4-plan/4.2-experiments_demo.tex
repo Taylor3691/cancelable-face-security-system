@@ -1,11 +1,24 @@
-% Phụ trách: Lê Đức Thành (23120165)
+% Phụ trách: Hoàng Ngọc (23120146)
 \subsection{Danh sách thí nghiệm dự kiến và kịch bản video demo}
 \label{sec:experiments_demo}
 
 \subsubsection*{Các thí nghiệm dự kiến thực hiện}
-% TODO: Tái lập cốt lõi, ablation 3 hàm mất mát, độ ổn định 5 khóa, khảo sát siêu tham số / cross-dataset / cải tiến
-\noindent\textit{[TODO: Liệt kê các nhóm thí nghiệm: (1) Tái lập cốt lõi, (2) Ablation từng hàm mất mát, (3) Độ ổn định theo khóa/hạt giống, (4) Thí nghiệm kiểm chứng hạn chế và cải tiến cho điểm thưởng cuối kỳ.]}
+Tổng cộng nhóm dự kiến thực hiện \textbf{12 thực nghiệm} trên hai tập dữ liệu CelebA-HQ và VGGFace2 (đã kiểm thử chạy thành công quy trình trên tập con), chia thành bốn nhóm (chi tiết nội dung và mục đích xem Phụ lục~\ref{app:experiment_list}, Bảng~\ref{tab:experiment_list}):
+\begin{enumerate}\setlength{\itemsep}{2pt}\setlength{\parskip}{0pt}
+    \item \textbf{Đánh giá theo 4 tiêu chí chuẩn ISO/IEC 24745 \cite{iso24745} (4 thực nghiệm, \texttt{TN1--TN4}):} Bảo toàn hiệu năng nhận dạng (\texttt{TN1}), tính không thể liên kết đa khóa (\texttt{TN2}), tính không thể đảo ngược (\texttt{TN3}) và tính khả hủy/ổn định theo khóa (\texttt{TN4}).
+    \item \textbf{Các thực nghiệm tái lập bổ sung, không gồm API (2 thực nghiệm, \texttt{TN5--TN6}):} Đánh giá khả năng ẩn danh danh tính gốc (\texttt{TN5}) và chất lượng thị giác ảnh bảo vệ (\texttt{TN6}); lược bỏ thực nghiệm qua dịch vụ thương mại có tính phí (Face++ API).
+    \item \textbf{Nghiên cứu loại bỏ (Ablation) trên từng hàm mất mát (3 thực nghiệm, \texttt{TN7--TN9}):} Lần lượt đặt trọng số bằng $0$ để cô lập vai trò của $\mathcal{L}_{\text{anon}}$ (\texttt{TN7}), $\mathcal{L}_{\text{idp}}$ (\texttt{TN8}) và $\mathcal{L}_{\text{attr}}$ (\texttt{TN9}).
+    \item \textbf{Kiểm chứng hạn chế và cải tiến nhóm đề xuất (3 thực nghiệm, \texttt{TN10--TN12}):} Khảo sát chi phí suy luận theo số bước tối ưu $T$ và \texttt{\_pivot\_tune} (\texttt{TN10}), đối chiếu cơ chế tối ưu nhanh đề xuất với mã gốc (\texttt{TN11}), cùng kiểm chứng suy giảm trên MobileFaceNet và mở rộng $\mathcal{L}_{\text{anon}}$ đa bộ trích xuất (\texttt{TN12}).
+\end{enumerate}
 
 \subsubsection*{Kịch bản video demo dự kiến (5--10 phút)}
-% TODO: Các bước sẽ quay, mẫu genuine/impostor/trường hợp quyết định sai, cách bảo vệ/làm mờ dữ liệu sinh trắc
-\noindent\textit{[TODO: Mô tả kịch bản 6 phần video demo (hiển thị commit, giới thiệu, cài đặt theo README, chạy thực nghiệm chính, xuất kết quả/ROC, demo đăng ký \& xác thực cặp genuine/impostor/ca sai và quy định bảo vệ dữ liệu sinh trắc).]}
+Video quay màn hình $\ge 1080\text{p}$, có thuyết minh tiếng Việt, thực hiện trên đúng mã commit nộp bài gồm sáu phần:
+\begin{enumerate}\setlength{\itemsep}{2pt}\setlength{\parskip}{0pt}
+    \item \textbf{Mở đầu \& giới thiệu ($\approx$1 phút):} Hiển thị mã commit Git, tóm tắt bài toán và quy trình FaceAnonyMixer.
+    \item \textbf{Môi trường \& cài đặt ($\approx$1 phút):} Kiểm tra cấu hình GPU/thư viện và trình diễn cài đặt, tải trọng số theo \texttt{README.md}.
+    \item \textbf{Chạy thực nghiệm chính ($\approx$2 phút):} Chạy lệnh/notebook sinh ảnh bảo vệ và đánh giá, hiển thị log trực tiếp (tua nhanh đoạn lặp dài có ghi rõ khoảng thời gian bỏ qua, không cắt ghép kết quả).
+    \item \textbf{Xuất \& đối chiếu kết quả ($\approx$1{,}5 phút):} Hiển thị tệp kết quả JSON, bảng số liệu và đường ROC/DET, $D_{\leftrightarrow}^{\text{sys}}$ sinh từ mã để đối chiếu với báo cáo và bài báo.
+    \item \textbf{Demo đăng ký \& xác thực ($\approx$2 phút):} Minh họa đăng ký và xác thực trên một cặp \textit{genuine} (cùng khóa $\rightarrow$ khớp), một cặp \textit{impostor}/khác khóa ($\rightarrow$ từ chối) và một trường hợp quyết định sai (trên MobileFaceNet hoặc ảnh góc nghiêng) kèm giải thích nguyên nhân.
+    \item \textbf{Mở rộng cải tiến ($\approx$1 phút):} So sánh trực tiếp thời gian chạy và chất lượng giữa mã gốc và phiên bản tối ưu nhanh.
+\end{enumerate}
+\noindent\textbf{Bảo vệ dữ liệu sinh trắc:} Chỉ sử dụng mẫu từ tập dữ liệu công khai đúng mục đích học tập, không dùng ảnh cá nhân chưa được đồng ý và chỉ chia sẻ video riêng cho giảng viên/TA qua liên kết Google Drive/OneDrive (không đăng công khai).
