@@ -1,14 +1,15 @@
-% Phụ trách: Lê Đức Thành (23120165)
+% Phụ trách: Hoàng Ngọc (23120146)
 \subsection{Hạn chế kiểm chứng và hướng cải tiến}
 \label{sec:limitations_improvement}
 
 \subsubsection*{Các hạn chế sẽ được kiểm chứng bằng thí nghiệm}
-% TODO: Nêu ít nhất 2 hạn chế phát triển từ Seminar 1, đủ rõ để thiết kế thí nghiệm kiểm chứng
 \begin{enumerate}\setlength{\itemsep}{2pt}\setlength{\parskip}{0pt}
-    \item \textbf{Hạn chế 1 (Chi phí tính toán và độ trễ pha suy luận):} \textit{[TODO: Cách đo thời gian/VRAM theo số bước tối ưu $T$ và bước PTI.]}
-    \item \textbf{Hạn chế 2 (Suy giảm khả năng bảo vệ trên mô hình nhận dạng nhẹ):} \textit{[TODO: Kiểm chứng độ sụt giảm PSR trên MobileFaceNet \cite{chen2018mobileface} hoặc ảnh ngoài miền FFHQ.]}
+    \item \textbf{Hạn chế 1 --- Tốc độ và chi phí của vòng lặp tối ưu pha suy luận:} Mã nguồn gốc chạy 50 bước tối ưu lặp (\texttt{anonymize.py}) trên nhiều mô hình lớn cùng 150 bước tinh chỉnh latent (\texttt{\_pivot\_tune}), gây độ trễ cao và tốn nhiều VRAM trong khi bài báo chưa công bố chi phí chạy. Nhóm sẽ đo thời gian (giây/ảnh), VRAM cực đại và PSR@FMR, EER, AUC, FID theo $T \in \{0, 10, 20, 30, 50\}$ và có/không \texttt{\_pivot\_tune}.
+    \item \textbf{Hạn chế 2 --- Suy giảm khả năng bảo vệ trên mô hình nhận dạng nhẹ:} Trên CelebA-HQ, PSR ẩn danh giảm mạnh trên MobileFaceNet \cite{chen2018mobileface} ($46.83\%$ tại $\text{FMR}=0.1\%$ so với $95.47\%$ trên IR152), nghi ngờ do $\mathcal{L}_{\text{anon}}$ chỉ tối ưu trên ArcFace nên chưa xóa hết đặc trưng cục bộ. Nhóm sẽ kiểm chứng độ chênh lệch PSR@FMR (ẩn danh, không thể liên kết) và phân phối điểm tương đồng giữa bốn mô hình hộp đen (IRSE50, IR152, FaceNet, MobileFaceNet) trên hai bộ dữ liệu.
 \end{enumerate}
 
-\subsubsection*{Hướng cải tiến / mở rộng gắn với hạn chế}
-% TODO: Gắn trực tiếp với một hạn chế đã nêu ở trên (phát triển từ đề xuất ở Seminar 1)
-\noindent\textit{[TODO: Trình bày hướng cải tiến dự kiến --- ví dụ tối ưu $\mathcal{L}_{\text{anon}}$ trên tập hợp đa bộ trích xuất (ArcFace + MobileFaceNet) hoặc tối ưu tốc độ suy luận.]}
+\subsubsection*{Hướng cải tiến gắn với hạn chế}
+\begin{itemize}\setlength{\itemsep}{2pt}\setlength{\parskip}{0pt}
+    \item \textbf{Cải tiến chính (gắn Hạn chế 1):} Đồng bộ Mục~\ref{sec:scope_dataset_protocol}, nhóm xây dựng phiên bản tối ưu nhanh thay vòng lặp cố định 50 bước bằng dừng sớm khi $\mathcal{L}_{\text{anon}} = 0$ và $\mathcal{L}_{\text{total}}$ hội tụ, cắt giảm \texttt{\_pivot\_tune}, đồng thời khảo sát mạng ánh xạ một lượt (MLP điều kiện theo khóa dự đoán $\Delta\mathbf{z}_p^{(3:7)}$) nếu GPU cho phép. Phiên bản này được đối chiếu với mã gốc về thời gian, VRAM và độ duy trì PSR@FMR, EER, AUC, FID.
+    \item \textbf{Mở rộng bổ trợ (gắn Hạn chế 2):} Khảo sát kết hợp thêm MobileFaceNet cùng ArcFace trong $\mathcal{L}_{\text{anon}}$ trên tập mẫu nhỏ để kiểm chứng mức phục hồi PSR trên mạng nhẹ mà vẫn bảo toàn EER.
+\end{itemize}

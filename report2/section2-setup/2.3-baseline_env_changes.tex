@@ -1,20 +1,18 @@
 % Phụ trách: Lê Quốc Hưng (23120270)
-\subsection{Baseline, môi trường chạy và các điều chỉnh so với bài báo}
+\subsection{Baseline và môi trường chạy dự kiến}
 \label{sec:baseline_env_changes}
 
 \subsubsection*{Phương pháp baseline so sánh}
 Nhóm dùng hai mốc đối chiếu:
 \begin{itemize}\setlength{\itemsep}{2pt}\setlength{\parskip}{0pt}
     \item \textbf{Ảnh gốc chưa bảo vệ:} cho biết mức EER, AUC và $D_{\leftrightarrow}^{\text{sys}}$ khi không có bảo vệ, từ đó thấy việc bảo vệ làm thay đổi khả năng nhận dạng bao nhiêu.
-    \item \textbf{CanFG} \cite{wang2024canfg}: baseline chính, vì đây là phương pháp CFB được bài báo so sánh trực tiếp. Nhóm đã chạy trọng số do tác giả công bố trên 968 cặp ảnh CelebA và đo được EER 4{,}39\%, gần với 4{,}5\% trong bài gốc. CanFG so khớp bằng bộ trích đặc trưng huấn luyện riêng cho từng khóa, còn FaceAnonyMixer dùng mô hình nhận dạng có sẵn. Vì vậy, chưa thể so trực tiếp EER này với EER của FaceAnonyMixer.
+    \item \textbf{CanFG} \cite{wang2024canfg}: được chọn làm baseline chính vì là phương pháp CFB tiên tiến (SOTA) trước đó được bài báo đối chiếu trực tiếp và mang lại hiệu năng nhận dạng rất tốt, nhưng lại không bảo đảm đầy đủ các tiêu chuẩn ISO/IEC 24745 \cite{iso24745} (khả năng ẩn danh yếu, dễ bị liên kết chéo giữa các khóa và phải huấn luyện lại mô hình khi đổi khóa).
 \end{itemize}
 
-\subsubsection*{Môi trường chạy và cố định ngẫu nhiên}
-Thực nghiệm FaceAnonyMixer chạy trên Google Colab, CanFG chạy trên máy cá nhân (Bảng~\ref{tab:environment}). Các thực nghiệm và ablation của bài báo được đánh số E1--E11, danh sách nằm trong \texttt{notebooks/README.md}. Mỗi lần chạy lưu lại loại GPU, phiên bản thư viện, tham số và mã commit vào tệp JSON.
-
+\subsubsection*{Môi trường chạy dự kiến và cố định ngẫu nhiên}
 \begin{table}[H]
 \centering
-\caption[Môi trường chạy và random seed]{Môi trường chạy và random seed đã cố định.}
+\caption[Môi trường chạy dự kiến và random seed]{Môi trường chạy dự kiến (Google Colab T4 cho cả FaceAnonyMixer và CanFG) và cấu hình random seed đã cố định.}
 \label{tab:environment}
 \begin{spacing}{1.0}
 \footnotesize
@@ -23,50 +21,12 @@ Thực nghiệm FaceAnonyMixer chạy trên Google Colab, CanFG chạy trên má
 \toprule
 \textbf{Mục} & \textbf{Giá trị} \\
 \midrule
-GPU (tập con) & NVIDIA A100 40~GB. Bước bảo vệ dùng tối đa 11{,}8~GB VRAM (đo trên A100) \\
+GPU dự kiến & NVIDIA T4 15~GB trên Google Colab (áp dụng chung cho cả FaceAnonyMixer và CanFG) \\
 \addlinespace[2pt]
 Phần mềm & Python 3.13.18, PyTorch 2.14.1 (CUDA 13.0), \texttt{face-alignment} 1.5.0, \texttt{pytorch-fid} 0.3.0, \texttt{lpips} 0.1.4, \texttt{facenet-pytorch} 2.6.0 \\
-\addlinespace[2pt]
-Môi trường CanFG & NVIDIA GTX~1650 Mobile 4~GB, Python 3.12, PyTorch 2.10.0 (CUDA 12.8) \\
 \addlinespace[2pt]
 Random seed & 42 cho kho khuôn mặt giả, tối ưu latent, chọn ảnh và lấy mẫu tập ngưỡng; năm khóa dùng seed 42--46. CanFG dùng seed 85 theo mã gốc \\
 \bottomrule
 \end{tabular}
 \end{spacing}
 \end{table}
-
-\subsubsection*{Các thay đổi so với bài báo gốc và lý do}
-Nhóm giữ nguyên các tham số chính của bài báo: Adam với tốc độ học 0{,}01 trong 50 bước, trọng số ẩn danh/thuộc tính/nhất quán là 10/0{,}15/10, cùng các mô hình pretrained StyleGAN2, e4e, ArcFace và FaRL. Nhóm không huấn luyện lại các mô hình này. Những điểm khác được liệt kê trong Bảng~\ref{tab:changes}.
-
-\begin{table}[H]
-\centering
-\caption[Các thay đổi so với bài báo và mã gốc]{Các thay đổi so với bài báo hoặc mã gốc và lý do.}
-\label{tab:changes}
-\begin{spacing}{1.0}
-\footnotesize
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}P{7.2cm}P{7.8cm}@{}}
-\toprule
-\textbf{Thay đổi} & \textbf{Lý do} \\
-\midrule
-Mới chạy trên tập con 10 người mỗi bộ (38 ảnh CelebA-HQ, 50 ảnh VGGFace2), chưa chạy toàn bộ tập kiểm thử & Kiểm tra quy trình chạy được trước khi dùng nhiều giờ GPU \\
-\addlinespace[2pt]
-Nghịch đảo chỉ bằng e4e (0 bước), trong khi mã gốc tối ưu thêm 150 bước & Bài báo chỉ mô tả nghịch đảo bằng bộ mã hóa \\
-\addlinespace[2pt]
-Căn chỉnh khuôn mặt VGGFace2 trước khi bảo vệ & Mã gốc đọc lại ảnh thô trong hàm mất mát nên vùng mặt bị lệch \\
-\addlinespace[2pt]
-Kho 2.000 khuôn mặt giả thay cho 60.000 của mã gốc & Khóa được ghép ngẫu nhiên, chỉ cần ít nhất 307 khuôn mặt cho 307 người \\
-\addlinespace[2pt]
-Cố định seed khi sinh kho và khi tối ưu & Mã gốc không cố định nên không lặp lại được kết quả \\
-\addlinespace[2pt]
-Ngưỡng chọn trên 1.500 ảnh riêng mỗi bộ, không trùng người với tập kiểm thử & Bài báo không nêu tập chọn ngưỡng; tránh chọn ngưỡng trên tập kiểm thử \\
-\addlinespace[2pt]
-Tự cài đặt phần đánh giá (PSR, EER, AUC, $D_{\leftrightarrow}^{\text{sys}}$) và tấn công nghịch đảo & Mã gốc không kèm phần này \\
-\addlinespace[2pt]
-Không chạy Face++, chỉ trích số của bài báo & Phải gửi ảnh khuôn mặt cho bên thứ ba \\
-\bottomrule
-\end{tabular}
-\end{spacing}
-\end{table}
-
-Tập con chỉ dùng để xác nhận quy trình chạy được, không dùng để so số liệu với bài báo.
