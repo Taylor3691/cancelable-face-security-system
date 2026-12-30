@@ -60,6 +60,8 @@ def parse(args=None):
     parser.add_argument('--use_remover_loss', action='store_true', help='Use PID remover loss instead of data hiding (w/o DH ablation)')
     parser.add_argument('--save_dir', type=str, default='premodels')
     parser.add_argument('--sample_dir', type=str, default='test_images')
+    parser.add_argument('--save_every', type=int, default=5, help='Save checkpoint every N epochs (always saves last epoch)')
+    parser.add_argument('--shuffle', action='store_true', help='Shuffle training DataLoader')
 
     parser.add_argument('--gpu', dest='gpu', action='store_true',default=True)
 
@@ -80,12 +82,14 @@ train_dataset = CelebA(args.data_path, 'train', max_samples=args.max_train_sampl
 valid_dataset = CelebA(args.data_path, 'valid', max_samples=args.max_valid_samples)
 train_dataloader = data.DataLoader(
     train_dataset, batch_size=args.batch_size,
-    shuffle=False, drop_last=True, num_workers=args.num_workers
+    shuffle=args.shuffle, drop_last=True, num_workers=args.num_workers,
+    pin_memory=args.gpu, persistent_workers=(args.num_workers > 0)
 
 )
 valid_dataloader = data.DataLoader(
     valid_dataset, batch_size=args.n_samples,
-    shuffle=False, drop_last=False, num_workers=args.num_workers
+    shuffle=False, drop_last=False, num_workers=args.num_workers,
+    pin_memory=args.gpu, persistent_workers=(args.num_workers > 0)
 )
 print('Training images:', len(train_dataset), '/', 'Validating images:', len(valid_dataset))
 
@@ -116,7 +120,7 @@ for epoch in range(args.start_epoch, args.epochs):
             progressbar.say(epoch=epoch, iter=it + 1, d_loss=errD['d_loss'], g_loss=errG['sum_loss'],gr_loss=errG['gr_loss'],em_loss=errG['em_loss'],id_loss=errG['id_loss'])
         it += 1
 
-    if epoch %1==0 :
+    if (epoch + 1) % args.save_every == 0 or epoch == args.epochs - 1:
         CanFG.save(os.path.join(args.save_dir, 'test_irse50_seed'+str(args.seed)+'_anonymized_'+str(args.lambda_rec)+'_id_'+str(args.lambda_id)+'_em_'+str(args.lambda_em)+'_lp_'+str(args.lambda_lp)+'.pt'))
 
     if epoch%1==0:
