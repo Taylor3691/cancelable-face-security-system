@@ -63,6 +63,12 @@ The upstream repository warns *"There may be minor code errors that need to be f
 | VID Loss (Eq. 11) | $\ell_2$ distance vs. $Q \cdot E_{\text{pid}}(X_a)$ | `F.mse_loss` vs. $Q \cdot E_{\text{pid}}(X_i)$ (original image) | Kept code (preserves original PID distances) |
 | RNG / Determinism | Seed not specified in paper | `torch.manual_seed(85)` for $Q$; `np.random.normal` unseeded in eval | Gaussian noise in robustness uses unseeded NumPy RNG (explaining minor Gaussian EER variance across runs). |
 
+### 2.5 Undisclosed Implementation Details & Code–Paper Gaps
+Beyond the hyperparameters above, auditing `Source/third_party/canfg/` against the ACM MM 2024 paper reveals several additional discrepancies:
+- **AttGAN backbone instead of full U-Net:** Paper Sec. 3.3/3.4.2 describes the generator as U-Net [23], but `Generator` in `CanFG.py`/`Remover.py` is actually AttGAN's 5-layer encoder–decoder (`64→1024`, `BatchNorm`, `Tanh`) with **only one bottleneck skip connection** (`shortcut_layers=1`), paired with a 5-layer Conv2d (`InstanceNorm`) + 2-layer FC discriminator (no normalization in FCs).
+- **Undisclosed preprocessing & training mechanics:** `FR`/`EM` internally bilinearly resize `128×128` images to `112×112`; $Q$ is constructed via QR decomposition of a `seed=85` Gaussian matrix; Stage-1 `id_loss` adds an extra `+ 1` constant; and `data.py` slices `train=[:180000]`, `valid=[182000:185000]`, `test=[182637:]` (leaving a `2,000`-image gap and an overlapping `valid`/`test` range).
+- **Missing upstream components:** All evaluation/visualization scripts, robustness hyperparameters (Gaussian $\sigma$, JPEG quality, median kernel size), 3 of the 4 PID extractors (`InceptionResNet`, `IResNet50`, `IResNet100`), ablation CLI flags, impostor pair lists, and working `mean_identity.py` dependencies (`data5`, `model5`, `helpers`) are absent from the released repository.
+
 ---
 
 ## 3. Reproducibility Checklist (Experiments & Ablations)
