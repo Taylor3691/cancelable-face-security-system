@@ -1,10 +1,21 @@
 % Phụ trách: Hoàng Ngọc (23120146)
-\subsection{Tóm tắt phương pháp và phản hồi góp ý Seminar 1}
+\subsection{Tóm tắt phương pháp}
 \label{sec:summary_feedback}
 
-% TODO: Tóm tắt phương pháp FaceAnonyMixer (tối đa 0.5 trang)
-\noindent\textit{[TODO: Tóm tắt ngắn gọn quy trình FaceAnonyMixer trong tối đa nửa trang --- tham khảo \cite{alam2025}.]}
+\begingroup
+\setlength{\abovedisplayskip}{3pt plus 1pt minus 1pt}
+\setlength{\belowdisplayskip}{3pt plus 1pt minus 1pt}
+\textbf{FaceAnonyMixer} \cite{alam2025} tạo ảnh khuôn mặt có thể hủy $\mathbf{x}_p$ từ ảnh thật $\mathbf{x}_r$ và khóa bí mật $\mathbf{k}$ trong không gian tiềm ẩn $\mathcal{W}^+$ (18 tầng ngữ nghĩa) của StyleGAN2 tiền huấn luyện \cite{karras2020stylegan2}, tương thích trực tiếp với các hệ thống nhận dạng sẵn có và đáp ứng bốn tiêu chí ISO/IEC 24745 \cite{iso24745} (khả hủy không cần huấn luyện lại, không thể liên kết, không thể đảo ngược, bảo toàn hiệu năng). Nguyên lý cốt lõi là chỉ thay các tầng đặc trưng định danh ($3\text{--}7$), giữ nguyên tầng cấu trúc thô ($0\text{--}2$: tư thế, hình dáng mặt) và chi tiết mịn ($8\text{--}17$: tóc, ánh sáng, phông nền), rồi tinh chỉnh trực tiếp mã tiềm ẩn ở pha suy luận.
 
-\subsubsection*{Phản hồi góp ý của TA từ Seminar 1}
-% TODO: Liệt kê các góp ý của TA ở Seminar 1 và cách nhóm đã điều chỉnh/phản hồi
-\noindent\textit{[TODO: Ghi rõ từng góp ý của TA ở Seminar 1 và cách nhóm tiếp thu, điều chỉnh trong Seminar 2.]}
+Giữ cố định trọng số các mô hình nền, quy trình gồm sáu bước: (1) chiếu $\mathbf{x}_r$ sang $\mathbf{z}_r = \mathbf{E}(\mathbf{x}_r) \in \mathcal{W}^+$ qua bộ mã hóa \textit{e4e}~\cite{tov2021e4e}; (2) ánh xạ khóa sang mã giả lập $\mathbf{z}_f = \mathbf{S}(\mathbf{k}) \in \mathcal{W}^+$; (3) trộn thô $\mathbf{z}_p = \mathbf{M}_{\text{naive}}(\mathbf{z}_r, \mathbf{z}_f) = [\mathbf{z}_r^{(0:2)},\, \mathbf{z}_f^{(3:7)},\, \mathbf{z}_r^{(8:17)}]$; (4) tạo $N$ biến thể tăng cường $\mathbf{x}_r^1, \dots, \mathbf{x}_r^N$ (khác tư thế, biểu cảm hoặc ảnh cùng người), mã hóa và trộn thô cùng $\mathbf{z}_f$ thành $\mathbf{z}_p^i$; (5) tối ưu $\mathbf{z}_p, \mathbf{z}_p^i$ trong $T = 50$ bước ($N = 5$, Adam, $\eta = 0.01$) cực tiểu hóa $\mathcal{L}_{\text{total}} = \lambda_1 \mathcal{L}_{\text{anon}} + \lambda_2 \mathcal{L}_{\text{idp}} + \lambda_3 \mathcal{L}_{\text{attr}}$ trên ảnh tạm $\mathbf{x}_p = \mathbf{D}(\mathbf{z}_p)$, $\mathbf{x}_p^i = \mathbf{D}(\mathbf{z}_p^i)$:
+\begin{equation}
+\begin{aligned}
+\mathcal{L}_{\text{anon}} &= \max\bigl\{0,\, \cos\bigl(\mathbf{I}(\mathbf{x}_p), \mathbf{I}(\mathbf{x}_r)\bigr) - m\bigr\}, \qquad
+\mathcal{L}_{\text{attr}} = \bigl\|\mathbf{A}(\mathbf{x}_p) - \mathbf{A}(\mathbf{x}_r)\bigr\|_1, \\
+\mathcal{L}_{\text{idp}} &= \tfrac{1}{N(N-1)}\textstyle\sum\nolimits_{i=1}^{N}\sum\nolimits_{j=i+1}^{N}\bigl\|\mathbf{I}(\mathbf{x}_p^i) - \mathbf{I}(\mathbf{x}_p^j)\bigr\|_2,
+\end{aligned}
+\label{eq:fam_losses}
+\end{equation}
+với $\mathbf{I}$ là ArcFace \cite{deng2019arcface} ($m = 0$ ép $\mathbf{x}_p$ trực giao danh tính gốc qua $\mathcal{L}_{\text{anon}}$, còn $\mathcal{L}_{\text{idp}}$ gom chặt các biến thể cùng người dưới cùng khóa) và $\mathbf{A}$ là FaRL \cite{zheng2022farl} ($\mathcal{L}_{\text{attr}}$ giữ biểu cảm, hướng nhìn); cuối cùng (6) giải mã mã tối ưu qua StyleGAN2 để thu ảnh bảo vệ $\mathbf{x}_p = \mathbf{D}(\mathbf{z}_p^*)$.
+\par
+\endgroup
