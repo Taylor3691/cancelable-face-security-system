@@ -254,9 +254,13 @@ def main():
 
     id_criterion = IDLoss(id_margin=args.id_margin).eval().to(device)
     attr_loss_fn = AttrLoss(feat_ext=args.attr_backbone, use_cuda=use_cuda).eval().to(device)
-    cons_loss_fn = ConsistencyLoss().eval().to(device)
+    cons_loss_fn = ConsistencyLoss(facenet=id_criterion.facenet).eval().to(device)
 
-    G.zero_grad()
+    orig_batch = torch.cat(all_imgs, dim=0)
+    with torch.no_grad():
+        orig_id_feats = id_criterion.extract_id_feats(orig_batch)
+        orig_attr_tokens = attr_loss_fn.extract_tokens(orig_batch)
+
     key_face_pils = []
     protected_pils_by_key = []
 
@@ -294,15 +298,21 @@ def main():
             schedulers.append(sched)
 
         for _ in range(args.epochs):
-            anon_images = []
-            for lc, opt in zip(latent_codes, optimizers):
+            for opt in optimizers:
                 opt.zero_grad()
-                anon_images.append(G(lc()))
+            w_batch = torch.cat([lc() for lc in latent_codes], dim=0)
+            anon_batch = G(w_batch)
 
-            anon_batch = torch.cat(anon_images, dim=0)
-            total_id = sum(id_criterion(ai, oi) for ai, oi in zip(anon_images, all_imgs))
-            total_attr = sum(attr_loss_fn(ai, oi) for ai, oi in zip(anon_images, all_imgs))
-            cons = cons_loss_fn(anon_batch)
+            anon_id_feats = id_criterion.extract_id_feats(anon_batch)
+            anon_attr_tokens = attr_loss_fn.extract_tokens(anon_batch)
+
+            total_id = id_criterion.forward_from_feats(
+                anon_id_feats, orig_id_feats, reduction='sum'
+            )
+            total_attr = attr_loss_fn.forward_from_tokens(
+                anon_attr_tokens, orig_attr_tokens, reduction='sum'
+            )
+            cons = cons_loss_fn.forward_from_feats(anon_id_feats)
 
             loss = (
                 args.lambda_id * total_id

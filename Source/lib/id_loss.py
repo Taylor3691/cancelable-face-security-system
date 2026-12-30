@@ -54,16 +54,24 @@ class IDLoss(nn.Module):
         x = self.face_pool(x)
         return self.facenet(x)
 
-    def forward(self, y_hat: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
-        n = y.shape[0]
-        y_feats     = self.extract_feats(self.id_transform(y)).detach()
-        y_hat_feats = self.extract_feats(self.id_transform(y_hat))
+    def extract_id_feats(self, x: torch.Tensor) -> torch.Tensor:
+        return self.extract_feats(self.id_transform(x))
 
-        loss = sum(
-            torch.clamp(y_hat_feats[i].dot(y_feats[i]) - self.id_margin, min=0.0)
-            for i in range(n)
-        )
-        return loss / n
+    def forward_from_feats(
+        self,
+        y_hat_feats: torch.Tensor,
+        y_feats: torch.Tensor,
+        reduction: str = 'mean',
+    ) -> torch.Tensor:
+        dots = (y_hat_feats * y_feats).sum(dim=1)
+        clamped = torch.clamp(dots - self.id_margin, min=0.0)
+        return clamped.sum() if reduction == 'sum' else clamped.mean()
+
+    def forward(self, y_hat: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
+        with torch.no_grad():
+            y_feats = self.extract_id_feats(y)
+        y_hat_feats = self.extract_id_feats(y_hat)
+        return self.forward_from_feats(y_hat_feats, y_feats, reduction='mean')
 
 
 # ── ArcFace backbone (IR-SE ResNet) ──────────────────────────────────────────

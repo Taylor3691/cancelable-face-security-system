@@ -93,6 +93,20 @@ class AttrLoss(nn.Module):
             out = out @ m.proj
         return out, tokens
 
+    def extract_tokens(self, x: torch.Tensor) -> torch.Tensor:
+        x_01 = (x.clamp(-1.0, 1.0) + 1.0) * 0.5
+        _, fts = self._extract_visual(self.feat_ext_transform(x_01))
+        return fts
+
+    def forward_from_tokens(
+        self,
+        y_hat_fts: torch.Tensor,
+        y_fts: torch.Tensor,
+        reduction: str = 'mean',
+    ) -> torch.Tensor:
+        per_sample = (y_hat_fts.float() - y_fts.float()).abs().mean(dim=2).sum(dim=1)
+        return per_sample.sum() if reduction == 'sum' else per_sample.mean()
+
     def forward(self, y_hat: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
         """Compute L1 attribute loss between *y_hat* (protected) and *y* (original).
 
@@ -103,15 +117,7 @@ class AttrLoss(nn.Module):
         Returns:
             Scalar attribute loss.
         """
-        y_01     = (y.clamp(-1.0, 1.0) + 1.0) * 0.5
-        y_hat_01 = (y_hat.clamp(-1.0, 1.0) + 1.0) * 0.5
-
         with torch.no_grad():
-            _, y_fts = self._extract_visual(self.feat_ext_transform(y_01))
-        _, y_hat_fts = self._extract_visual(self.feat_ext_transform(y_hat_01))
-
-        loss = sum(
-            self.l1(y_fts[:, i].float(), y_hat_fts[:, i].float())
-            for i in range(y_fts.shape[1])
-        )
-        return loss
+            y_fts = self.extract_tokens(y)
+        y_hat_fts = self.extract_tokens(y_hat)
+        return self.forward_from_tokens(y_hat_fts, y_fts, reduction='mean')

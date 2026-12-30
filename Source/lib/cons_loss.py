@@ -19,13 +19,16 @@ class ConsistencyLoss(nn.Module):
 
     WEIGHTS_PATH = 'models/pretrained/arcface/model_ir_se50.pth'
 
-    def __init__(self):
+    def __init__(self, facenet: nn.Module | None = None):
         super().__init__()
-        self.facenet = Backbone(input_size=112, num_layers=50,
-                                drop_ratio=0.6, mode='ir_se')
-        self.facenet.load_state_dict(
-            torch.load(self.WEIGHTS_PATH, map_location='cpu')
-        )
+        if facenet is not None:
+            self.facenet = facenet
+        else:
+            self.facenet = Backbone(input_size=112, num_layers=50,
+                                    drop_ratio=0.6, mode='ir_se')
+            self.facenet.load_state_dict(
+                torch.load(self.WEIGHTS_PATH, map_location='cpu')
+            )
         self.face_pool = nn.AdaptiveAvgPool2d((112, 112))
         self.facenet.eval()
 
@@ -43,6 +46,19 @@ class ConsistencyLoss(nn.Module):
         x = self.face_pool(x)
         return self.facenet(x)
 
+    def forward_from_feats(self, feats: torch.Tensor) -> torch.Tensor:
+        n = feats.shape[0]
+        if n < 2:
+            return torch.tensor(0.0, device=feats.device, requires_grad=True)
+
+        total = torch.tensor(0.0, device=feats.device)
+        count = 0
+        for i in range(n):
+            for j in range(i + 1, n):
+                total = total + torch.norm(feats[i] - feats[j], p=2)
+                count += 1
+        return total / count
+
     def forward(self, images_batch: torch.Tensor) -> torch.Tensor:
         """Compute mean pairwise L2 distance over embeddings.
 
@@ -53,21 +69,8 @@ class ConsistencyLoss(nn.Module):
         Returns:
             Scalar consistency loss (0 if N < 2).
         """
-        n = images_batch.shape[0]
-        if n < 2:
+        if images_batch.shape[0] < 2:
             return torch.tensor(0.0, device=images_batch.device,
                                 requires_grad=True)
-
-        feats = [
-            self.extract_feats(self.id_transform(images_batch[i:i+1]))
-            for i in range(n)
-        ]
-
-        total = torch.tensor(0.0, device=images_batch.device)
-        count = 0
-        for i in range(n):
-            for j in range(i + 1, n):
-                total = total + torch.norm(feats[i] - feats[j], p=2)
-                count += 1
-
-        return total / count
+        feats = self.extract_feats(self.id_transform(images_batch))
+        return self.forward_from_feats(feats)
