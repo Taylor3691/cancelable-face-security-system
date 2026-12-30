@@ -140,7 +140,8 @@ class CanFG(nn.Module):
             self.mean_identity = torch.load('mean_identity.pt', map_location=self.device)
 
         if self.lambda_lp>0:
-            self.LPIPS = lpips.LPIPS(net='vgg').to(self.device)
+            self.LPIPS = lpips.LPIPS(net='vgg').eval().to(self.device)
+            self.LPIPS.requires_grad_(False)
 
         #生成器
         self.G = Generator()
@@ -171,12 +172,14 @@ class CanFG(nn.Module):
             ckpt = torch.load('premodels/anonymized_rec100_id_10_em_0_lp_0.pt', map_location=self.device)
             self.Ano.load_state_dict(ckpt['G'], strict=False)
         if self.gpu: self.Ano.cuda()
+        self.Ano.requires_grad_(False)
 
         #预训练的身份提取器
         self.FR = Backbone(50, 0.6, 'ir_se')
         self.FR.eval()
         self.FR.load_state_dict(torch.load('premodels/model_ir_se50.pth'),strict=False)
         if self.gpu: self.FR.cuda()
+        self.FR.requires_grad_(False)
 
         self.optim_G = optim.Adam(self.G.parameters(), lr=args.lr, betas=args.betas)
         self.optim_EM = optim.Adam(self.EM.parameters(), lr=args.lr, betas=args.betas)

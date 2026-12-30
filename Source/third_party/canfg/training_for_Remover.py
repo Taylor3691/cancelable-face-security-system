@@ -120,9 +120,7 @@ for epoch in range(0,args.epochs):
                 img_a = img_a.cuda() if args.gpu else img_a
                 samples = [img_a]
                 img_fake=CanFG.G(img_a)
-                img_ano = CanFG.Ano(img_a)
                 samples.append(img_fake)
-                samples.append(img_ano)
                 samples = torch.cat(samples, dim=3)
                 filename=os.path.join(args.sample_dir, 'rec'+str(args.lambda_rec)+'_id_'+str(args.lambda_id)+'_em_'+str(args.lambda_em)+'_lp_'+str(args.lambda_lp)+'_'+ str(epoch) + '.jpg')
 
