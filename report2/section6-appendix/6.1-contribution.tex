@@ -7,22 +7,22 @@
 \centering
 \caption[Bảng phân công công việc và tỷ lệ đóng góp của Nhóm 9 (Seminar 2)]{Bảng phân công công việc, tiến độ hoàn thành và tỷ lệ đóng góp của các thành viên Nhóm 9 trong Seminar 2.}
 \label{tab:contribution}
-\begin{spacing}{1.1}
-\small
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}cP{2.9cm}P{6.8cm}c>{\centering\arraybackslash}p{1.6cm}@{}}
+\begin{spacing}{1.02}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}cP{2.5cm}P{8.0cm}c>{\centering\arraybackslash}p{1.3cm}@{}}
 \toprule
 \textbf{MSSV} & \textbf{Họ và tên} & \textbf{Phân công} & \textbf{Tiến độ} & \textbf{Tỷ lệ đóng góp} \\
 \midrule
-23120146 & Hoàng Ngọc & \textit{[TODO: Cập nhật phần việc Seminar 2]} & 100\% & 20\% \\
-\addlinespace[4pt]
-23120097 & Võ Tất Toàn & \textit{[TODO: Cập nhật phần việc Seminar 2]} & 100\% & 20\% \\
-\addlinespace[4pt]
-23120165 & Lê Đức Thành & \textit{[TODO: Cập nhật phần việc Seminar 2]} & 100\% & 20\% \\
-\addlinespace[4pt]
-23120270 & Lê Quốc Hưng & Dựng môi trường chạy trên Google Colab; xây dựng 5 notebook cho các thực nghiệm E1--E11 cùng các hàm trong \texttt{Source/utils/} và unit test; chạy thử trên tập con và tổng hợp kết quả; viết Mục~\ref{sec:baseline_env_changes}. & 100\% & 20\% \\
-\addlinespace[4pt]
-23120096 & Nguyễn Viết Toàn & Đọc hiểu mã nguồn gốc: trình bày pipeline của bài báo và pipeline thực tế trong mã (tham số, luồng xử lý lỗi); lập bảng đối chiếu mã--bài báo và các chi tiết bài báo không nêu (cùng Lê Quốc Hưng); viết 37 unit test cho các hàm tính toán trong \texttt{tests/}. & 100\% & 20\% \\
+23120146 & Hoàng Ngọc & Nhóm trưởng, tích hợp các nhánh làm việc vào báo cáo chung và rà soát LaTeX (trang bìa, tài liệu tham khảo IEEE, Phụ lục~\ref{app:contribution}, \ref{app:ai_declaration}); viết tóm tắt phương pháp từng bước (Mục~\ref{sec:summary_feedback}), phạm vi thực nghiệm và tổng hợp Mục~\ref{sec:scope_dataset_protocol}, toàn bộ Mục~\ref{sec:plan} (hạn chế--cải tiến, 12 thực nghiệm, kịch bản demo, kế hoạch tuần), Phụ lục~\ref{app:experiment_list}, \ref{app:risks}. & 100\% & 20\% \\
+\addlinespace[3pt]
+23120097 & Võ Tất Toàn & Kiểm toán dữ liệu CelebA-HQ, VGGFace2 (nguồn gốc, giấy phép, kích thước, số danh tính, checksum và đối chiếu mã căn chỉnh); thiết kế chia tập không trùng đối tượng (\textit{Val}/\textit{Test}), tính số cặp 1:1 và chuẩn hóa độ đo ISO/IEC 19795-1, 24745 (\texttt{docs/seminar2-datasets-metrics/}, Mục~\ref{sec:scope_dataset_protocol}, Phụ lục~\ref{app:metric_formulas}). & 100\% & 20\% \\
+\addlinespace[3pt]
+23120165 & Lê Đức Thành & Tích hợp và kiểm toán tái lập baseline CanFG (\texttt{Source/third\_party/canfg/}, Issue~\#5); sửa lỗi mã gốc (cú pháp, đích loss, PyTorch 2.x/SciPy 1.18, nạp thư mục lồng nhau); viết script đánh giá (\texttt{eval\_recognition.py}, \texttt{eval\_quality\_and\_robustness.py}), chạy pilot 2 lượt (CelebA, VGGFace2, Cross-$Q$, ablation \textit{w/o DH \& FT}) và lập báo cáo đối chiếu mã--bài báo CanFG. & 100\% & 20\% \\
+\addlinespace[3pt]
+23120270 & Lê Quốc Hưng & Xây dựng hạ tầng đánh giá trong \texttt{Source/utils/} (dữ liệu, 4 mô hình FR, độ đo PSR/EER/AUC/FID/$D_{\leftrightarrow}^{\text{sys}}$, bảo vệ, tấn công đảo ngược, xuất bảng/biểu đồ) kèm unit test; xây dựng 5 notebook Colab (\texttt{00\_prepare}--\texttt{04\_inversion\_attack}), chạy thử tập con, tổng hợp kết quả và viết Mục~\ref{sec:baseline_env_changes}. & 100\% & 20\% \\
+\addlinespace[3pt]
+23120096 & Nguyễn Viết Toàn & Đọc hiểu mã nguồn gốc FaceAnonyMixer: phân tích pipeline bài báo--mã thực tế, lập bảng đối chiếu và chi tiết bài báo không nêu (Issue~\#6; \texttt{docs/seminar2/}, Mục~\ref{sec:codebase}); viết 37 unit test trong \texttt{tests/} (trộn latent, ánh xạ khóa, tăng cường, nghịch đảo GAN, căn chỉnh, ghép danh tính, luồng lỗi) cùng script và log kiểm thử. & 100\% & 20\% \\
 \midrule
 \multicolumn{4}{r}{\textbf{Tổng tỷ lệ đóng góp}} & \textbf{100\%} \\
 \bottomrule
