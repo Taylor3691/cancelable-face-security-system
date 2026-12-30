@@ -3,8 +3,10 @@
 \label{sec:scope_dataset_protocol}
 
 \subsubsection*{Phạm vi tái lập và cách thực hiện}
-% TODO: Chọn Toàn phần hoặc Cốt lõi + lý do; Chạy mã gốc hay tự cài đặt phần cốt lõi
-\noindent\textit{[TODO: Nêu rõ phạm vi tái lập (Toàn phần / Cốt lõi), cách thực hiện (chạy mã gốc / tự cài đặt phần cốt lõi) và lý do lựa chọn.]}
+\begin{itemize}\setlength{\itemsep}{2pt}\setlength{\parskip}{0pt}
+    \item \textbf{Phạm vi tái lập:} Chọn phạm vi \textbf{Cốt lõi}, tập trung tái lập các thực nghiệm chính đánh giá theo bốn tiêu chí ISO/IEC 24745 \cite{iso24745}; không thực hiện đánh giá qua dịch vụ thương mại có tính phí (Face++ API) mà thay bằng các phân tích bổ sung do nhóm tự thiết kế (chi tiết tại Mục~\ref{sec:experiments_demo}).
+    \item \textbf{Cách thực hiện và lý do:} Chạy lại mã nguồn gốc của tác giả cho quy trình sinh ảnh bảo vệ, kết hợp tự xây dựng phần mã thực thi đánh giá sinh trắc học (do kho mã gốc không công bố) và cài đặt thêm một phiên bản điều chỉnh cơ chế tối ưu lặp ở pha suy luận nhằm giảm độ trễ để so sánh trực tiếp (chi tiết tại Mục~\ref{sec:limitations_improvement}).
+\end{itemize}
 
 \subsubsection*{Bộ dữ liệu và giao thức đánh giá}
 % TODO: Tên, nguồn, giấy phép, số đối tượng, số mẫu; chia tập không trùng đối tượng; cặp genuine/impostor; chọn ngưỡng trên tập riêng
