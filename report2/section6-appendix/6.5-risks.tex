@@ -1,0 +1,30 @@
+% Phụ lục E: Đánh giá rủi ro và phương án dự phòng
+% Phụ trách: Hoàng Ngọc (23120146)
+\clearpage
+\section{Đánh giá rủi ro và phương án dự phòng}
+\label{app:risks}
+
+Bảng~\ref{tab:risks} tổng hợp các rủi ro kỹ thuật và tiến độ chính có thể phát sinh trong quá trình thực hiện 12 thực nghiệm đến Đồ án cuối kỳ cùng phương án dự phòng tương ứng (dẫn chiếu từ Mục~\ref{sec:timeline_risks}).
+
+\begin{table}[H]
+\centering
+\caption[Đánh giá rủi ro và phương án dự phòng]{Các rủi ro chính trong quá trình thực nghiệm và phương án dự phòng.}
+\label{tab:risks}
+\begin{spacing}{1.08}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}P{3.0cm}P{5.6cm}P{6.4cm}@{}}
+\toprule
+\textbf{Nhóm rủi ro} & \textbf{Mô tả rủi ro} & \textbf{Phương án dự phòng} \\
+\midrule
+Tài nguyên GPU \& Colab timeout & Phiên Google Colab T4 (15~GB VRAM) bị ngắt kết nối giữa chừng khi chạy dài hoặc tràn bộ nhớ khi tối ưu đồng thời nhiều biến thể ở độ phân giải $1024\times1024$ kèm 150 bước \texttt{\_pivot\_tune}. & Tự động lưu checkpoint trung gian và mã latent (\texttt{.pt}) lên Google Drive sau từng danh tính để nối tiếp không mất tiến độ; điều chỉnh kích thước lô/cắt giảm \texttt{\_pivot\_tune} khi cần; phân bổ chạy song song trên nhiều tài khoản Colab của nhóm. \\
+\addlinespace[4pt]
+Dữ liệu \& Trọng số tiền huấn luyện & Trang phân phối VGGFace2 gốc đã đóng; tải trọng số lớn (StyleGAN2, e4e, ArcFace, FaRL, IR152, FaceNet, MobileFace) bị giới hạn băng thông; ảnh VGGFace2 chưa căn chỉnh gây lệch tính toán $\mathcal{L}_{\text{anon}}, \mathcal{L}_{\text{attr}}$. & Lưu trữ cố định bộ dữ liệu và toàn bộ trọng số trên Google Drive dùng chung của nhóm (chỉ phục vụ học tập, không công khai); chạy bước căn chỉnh khuôn mặt thống nhất cho VGGFace2 trước khi thực hiện bảo vệ. \\
+\addlinespace[4pt]
+Lỗi mã nguồn \& Tương thích thư viện & Xung đột phiên bản PyTorch/CUDA khi biên dịch kernel C++ của StyleGAN2; trùng tên tệp ánh xạ khóa (\texttt{pair\_unique.py}) gây ghi đè kết quả đa khóa hoặc thiếu cố định \texttt{seed} làm sai lệch khả năng tái lập. & Cố định phiên bản thư viện trong \texttt{requirements-colab.txt} và kiểm tra trước bằng bộ 37 unit test (\texttt{tests/}); đặt tên tệp ánh xạ và thư mục đầu ra riêng theo từng khóa (\texttt{key1--key5}) và cố định \texttt{seed = 42} (năm khóa \texttt{42--46}). \\
+\addlinespace[4pt]
+Baseline CanFG \& Quỹ thời gian & Thiết lập và chạy baseline CanFG cần cấu hình riêng và sinh dữ liệu ghép cặp tốn thời gian; nhánh mở rộng MLP một lượt (\texttt{TN11}) có thể vượt quỹ GPU cho phép. & Tách notebook CanFG độc lập trên cùng danh sách ảnh và tập cặp so khớp (\texttt{seed = 85} theo mã gốc); ưu tiên hoàn thành tuần tự nhóm ISO/bổ sung $\rightarrow$ Ablation $\rightarrow$ cải tiến dừng sớm, coi MLP một lượt là mở rộng tùy chọn theo quỹ GPU thực tế. \\
+\bottomrule
+\end{tabular}
+\end{spacing}
+\end{table}

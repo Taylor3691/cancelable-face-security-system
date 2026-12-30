@@ -1,45 +1,29 @@
-% Phụ trách: Lê Đức Thành (23120165)
-\subsection{Phân công, mốc thời gian theo tuần và quản trị rủi ro}
+% Phụ trách: Hoàng Ngọc (23120146)
+\subsection{Công việc chính sắp tới và phân công theo tuần}
 \label{sec:timeline_risks}
 
-\subsubsection*{Phân công và mốc thời gian theo tuần}
-% TODO: Điền mốc thời gian theo tuần từ sau Seminar 2 đến hạn nộp Đồ án cuối kỳ
+Kế hoạch thực hiện bốn tuần đến Đồ án cuối kỳ được tóm tắt tại Bảng~\ref{tab:timeline}; đánh giá rủi ro và phương án dự phòng xem Phụ lục~\ref{app:risks} (Bảng~\ref{tab:risks}).
+
 \begin{table}[H]
 \centering
-\caption[Kế hoạch và mốc thời gian thực hiện đến Đồ án cuối kỳ]{Phân công công việc và mốc thời gian dự kiến theo tuần đến hạn nộp Đồ án cuối kỳ.}
+\caption[Kế hoạch thực hiện đến Đồ án cuối kỳ]{Công việc chính, sản phẩm đầu ra và phân công theo tuần đến Đồ án cuối kỳ.}
 \label{tab:timeline}
-\begin{spacing}{1.08}
-\footnotesize
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}C{1.8cm}P{5.5cm}P{4.2cm}P{3.3cm}@{}}
+\begin{spacing}{1.0}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}C{1.4cm}P{6.4cm}P{4.3cm}P{3.0cm}@{}}
 \toprule
 \textbf{Tuần} & \textbf{Công việc chính} & \textbf{Sản phẩm đầu ra} & \textbf{Phụ trách} \\
 \midrule
-Tuần~1 & \textit{[TODO]} & \textit{[TODO]} & \textit{[TODO]} \\
-Tuần~2 & \textit{[TODO]} & \textit{[TODO]} & \textit{[TODO]} \\
-Tuần~3 & \textit{[TODO]} & \textit{[TODO]} & \textit{[TODO]} \\
-Tuần~4 & \textit{[TODO]} & \textit{[TODO]} & \textit{[TODO]} \\
-\bottomrule
-\end{tabular}
-\end{spacing}
-\end{table}
-
-\subsubsection*{Rủi ro và phương án dự phòng}
-% TODO: GPU/Colab timeout, tải dữ liệu/pretrained, lỗi thư viện/mã nguồn, baseline CanFG
-\begin{table}[H]
-\centering
-\caption[Đánh giá rủi ro và phương án dự phòng]{Các rủi ro chính trong quá trình thực nghiệm và phương án dự phòng.}
-\label{tab:risks}
-\begin{spacing}{1.08}
-\footnotesize
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}P{3.4cm}P{5.2cm}P{6.2cm}@{}}
-\toprule
-\textbf{Nhóm rủi ro} & \textbf{Mô tả rủi ro} & \textbf{Phương án dự phòng} \\
+Tuần~1 (7~ngày) & Chạy đủ 4 tiêu chí ISO (\texttt{TN1--TN4}) và 2 thực nghiệm bổ sung (\texttt{TN5--TN6}) trên CelebA-HQ, VGGFace2; hoàn thiện baseline ảnh gốc và CanFG. & Ảnh bảo vệ, JSON, bảng PSR/EER/AUC/FID, ROC/DET, $D_{\leftrightarrow}^{\text{sys}}$. & Lê Quốc Hưng, Võ Tất Toàn \\
+\addlinespace[2pt]
+Tuần~2 (7~ngày) & Chạy nhóm Ablation 3 hàm mất mát (\texttt{TN7--TN9}) và khảo sát chi phí suy luận theo $T$, \texttt{\_pivot\_tune} (\texttt{TN10}). & Kết quả Ablation và đường cong đánh đổi tốc độ--bảo mật. & Nguyễn Viết Toàn, Lê Đức Thành \\
+\addlinespace[2pt]
+Tuần~3 (7~ngày) & Cài đặt, đánh giá tối ưu nhanh (\texttt{TN11}), kiểm chứng MobileFaceNet \& mở rộng $\mathcal{L}_{\text{anon}}$ (\texttt{TN12}); tổng hợp đối chiếu số liệu. & Mã cải tiến, bảng so sánh tốc độ/VRAM/PSR/EER với mã gốc. & Hoàng Ngọc, Lê Quốc Hưng, Lê Đức Thành \\
+\addlinespace[2pt]
+Tuần~4 (7~ngày) & Hoàn thiện báo cáo cuối kỳ, rà soát tái lập mã nguồn (\texttt{README.md}, \texttt{seed}) và quay video demo 5--10 phút đúng commit nộp bài. & Báo cáo cuối kỳ, kho mã hoàn chỉnh, video demo và slide. & Cả nhóm (Hoàng Ngọc điều phối) \\
 \midrule
-Tài nguyên GPU & \textit{[TODO]} & \textit{[TODO]} \\
-Dữ liệu \& Trọng số & \textit{[TODO]} & \textit{[TODO]} \\
-Lỗi mã \& Thư viện & \textit{[TODO]} & \textit{[TODO]} \\
+\multicolumn{4}{@{}r}{\textbf{Tổng thời gian dự kiến: 28 ngày (4 tuần)}} \\
 \bottomrule
 \end{tabular}
 \end{spacing}
