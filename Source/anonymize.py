@@ -149,6 +149,7 @@ def main():
     # ── models ────────────────────────────────────────────────────────────────
     G = load_generator('stylegan2_ffhq1024', latent_is_w=True,
                        verbose=args.verbose).eval().to(device)
+    G.requires_grad_(False)
     if multi_gpu:
         G = DataParallelPassthrough(G)
 

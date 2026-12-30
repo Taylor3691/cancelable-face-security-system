@@ -191,9 +191,11 @@ def main():
         print('#. Stage 1: Loading generator, aligner, and e4e ...')
 
     G = load_generator('stylegan2_ffhq1024', latent_is_w=True, verbose=args.verbose).eval().to(device)
+    G.requires_grad_(False)
     aligner = None if args.skip_align else FaceAligner(device=device)
     e4e = _build_e4e(device)
-    percept = lpips.LPIPS(net='vgg').to(device)
+    percept = lpips.LPIPS(net='vgg').eval().to(device)
+    percept.requires_grad_(False)
 
     real_tensors, aligned_pils = _load_and_align(
         args.images, aligner, args.skip_align, img_transform, device

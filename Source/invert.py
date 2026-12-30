@@ -52,6 +52,7 @@ def _build_e4e(device: str) -> pSp:
     if not hasattr(opts, 'start_from_latent_avg'):
         opts.start_from_latent_avg = True
     e4e = pSp(opts).eval().to(device)
+    e4e.requires_grad_(False)
     return e4e
 
 
@@ -105,7 +106,8 @@ class PivotTuningInversion:
         self.opts   = opts
         self.device = 'cuda' if opts.cuda else 'cpu'
 
-        self.percept      = lpips.LPIPS(net='vgg').to(self.device)
+        self.percept      = lpips.LPIPS(net='vgg').eval().to(self.device)
+        self.percept.requires_grad_(False)
         self.face_aligner = FaceAligner(device=self.device)
         self.e4e          = _build_e4e(self.device)
         self.G            = load_generator(
@@ -113,6 +115,7 @@ class PivotTuningInversion:
             latent_is_w=True,
             verbose=opts.verbose,
         ).eval().to(self.device)
+        self.G.requires_grad_(False)
 
         if hasattr(self.G, 'truncation'):
             self.G.truncation.truncation = 1.0
