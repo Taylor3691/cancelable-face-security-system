@@ -1,0 +1,36 @@
+% Phụ lục C: Công thức chi tiết các độ đo sinh trắc học
+% Phụ trách: Võ Tất Toàn (23120097)
+\clearpage
+\section{Công thức các độ đo sinh trắc học}
+\label{app:metric_formulas}
+
+\begingroup
+\setlength{\abovedisplayskip}{4pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{4pt plus 2pt minus 2pt}
+Phụ lục này tổng hợp định nghĩa toán học của các độ đo sinh trắc học sử dụng trong Mục~\ref{sec:scope_dataset_protocol}. Gọi $s_j$ là điểm tương đồng cosine của cặp ảnh $j$, $G$ là tập cặp cùng người (\textit{genuine}), $I$ là tập cặp khác người (\textit{impostor}), và $\tau$ là ngưỡng quyết định được xác định trên tập hiệu chỉnh (\textit{Val}) rồi giữ cố định khi kiểm thử trên tập \textit{Test}. Hệ thống quyết định khớp khi $s_j \ge \tau$ và không khớp khi $s_j < \tau$.
+
+\par\smallskip\noindent\textbf{1. Nhóm độ đo xác thực 1:1 (ISO/IEC 19795-1):}
+Tỷ lệ chấp nhận nhầm (FMR), tỷ lệ từ chối nhầm (FNMR) và tỷ lệ chấp nhận đúng (TAR) tại ngưỡng $\tau$ được tính như sau:
+\begin{equation}
+\begin{aligned}
+\mathrm{FMR}(\tau) &= \frac{\#\{j \in I : s_j \ge \tau\}}{|I|}, \qquad
+\mathrm{FNMR}(\tau) = \frac{\#\{j \in G : s_j < \tau\}}{|G|}, \\
+\mathrm{TAR}(\tau) &= 1 - \mathrm{FNMR}(\tau).
+\end{aligned}
+\end{equation}
+Khi quét ngưỡng $\tau$ trên toàn miền điểm số, đường cong ROC biểu diễn $\mathrm{TAR}(\tau)$ theo $\mathrm{FMR}(\tau)$ (và đường DET biểu diễn $\mathrm{FNMR}(\tau)$ theo $\mathrm{FMR}(\tau)$). Diện tích dưới đường cong ROC là $\mathrm{AUC} \in [0, 1]$ ($\uparrow$ tốt hơn), còn tỷ lệ lỗi cân bằng $\mathrm{EER}$ là giá trị sai số tại ngưỡng $\tau^*$ thỏa mãn $\mathrm{FMR}(\tau^*) = \mathrm{FNMR}(\tau^*)$ ($\downarrow$ tốt hơn).
+
+\par\smallskip\noindent\textbf{2. Nhóm độ đo bảo vệ và khả hủy (ISO/IEC 24745):}
+Gọi $P$ là tập các cặp ảnh cần không khớp sau bảo vệ (cặp \textit{ảnh gốc -- ảnh bảo vệ} khi đánh giá tính ẩn danh, hoặc cặp \textit{hai ảnh bảo vệ khác khóa} khi đánh giá tính không thể liên kết). Tỷ lệ bảo vệ thành công (PSR, $\uparrow$ tốt hơn) tại ngưỡng $\tau$ tương ứng với mức FMR mục tiêu được định nghĩa là:
+\begin{equation}
+\mathrm{PSR}_P(\tau) = 100 \cdot \frac{\#\{j \in P : s_j < \tau\}}{|P|} \quad (\%).
+\end{equation}
+Độ ổn định khi cấp lại khóa được đo bằng trung bình và độ lệch chuẩn của $\mathrm{PSR}_P(\tau)$ trên nhiều khóa ngẫu nhiên độc lập. Để đánh giá tính không thể liên kết độc lập với một ngưỡng cắt đơn lẻ, khung Gomez-Barrero \cite{gomezbarrero2017} sử dụng chỉ số liên kết cục bộ $D_{\leftrightarrow}(s)$ dựa trên tỷ số hợp lý giữa phân phối điểm \textit{mated} (cùng người, khác khóa) và \textit{non-mated} (khác người), từ đó tính chỉ số toàn cục $D_{\leftrightarrow}^{\mathrm{sys}} \in [0, 1]$ ($\downarrow$ tốt hơn; $D_{\leftrightarrow}^{\mathrm{sys}} = 0$ tương ứng không thể liên kết hoàn toàn).
+
+\par\smallskip\noindent\textbf{3. Nhóm độ đo chất lượng ảnh:}
+Khoảng cách Fréchet Inception Distance (FID \cite{heusel2017fid}, $\downarrow$ tốt hơn) đo sai khác giữa phân phối đặc trưng Inception của tập ảnh thật $(\boldsymbol{\mu}_r, \boldsymbol{\Sigma}_r)$ và tập ảnh bảo vệ $(\boldsymbol{\mu}_p, \boldsymbol{\Sigma}_p)$:
+\begin{equation}
+\mathrm{FID} = \|\boldsymbol{\mu}_r - \boldsymbol{\mu}_p\|_2^2 + \mathrm{Tr}\!\left(\boldsymbol{\Sigma}_r + \boldsymbol{\Sigma}_p - 2\bigl(\boldsymbol{\Sigma}_r \boldsymbol{\Sigma}_p\bigr)^{1/2}\right).
+\end{equation}
+\par
+\endgroup

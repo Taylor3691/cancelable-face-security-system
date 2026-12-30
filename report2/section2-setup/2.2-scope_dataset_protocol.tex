@@ -9,9 +9,58 @@
 \end{itemize}
 
 \subsubsection*{Bộ dữ liệu và giao thức đánh giá}
-% TODO: Tên, nguồn, giấy phép, số đối tượng, số mẫu; chia tập không trùng đối tượng; cặp genuine/impostor; chọn ngưỡng trên tập riêng
-\noindent\textit{[TODO: Mô tả CelebA-HQ \cite{karras2017celebahq}, VGGFace2 \cite{cao2018vggface2} (nguồn, giấy phép, số đối tượng, số mẫu) và giao thức chia tập không trùng đối tượng, tập validation chọn ngưỡng $\tau$.]}
+Thực nghiệm sử dụng hai bộ dữ liệu khuôn mặt chuẩn theo bài báo gốc \cite{alam2025} là \textbf{CelebA-HQ} \cite{karras2017celebahq} và \textbf{VGGFace2} \cite{cao2018vggface2}. Bộ \textbf{CelebA-HQ} được Karras và cộng sự xây dựng bằng cách tuyển chọn, căn chỉnh và nâng độ phân giải ảnh chân dung từ tập CelebA (MMLAB, CUHK), với thỏa thuận giấy phép cho phép sử dụng cho mục đích nghiên cứu phi thương mại. Bộ \textbf{VGGFace2} do nhóm Visual Geometry Group (Đại học Oxford) thu thập từ Google Images và trước đây được công bố công khai cho mục đích nghiên cứu học thuật; tuy nhiên trang phân phối chính thức hiện đã đóng, vì vậy nhóm sử dụng bản dữ liệu do cộng đồng chia sẻ trên Kaggle và đã xác nhận, cam kết với giảng viên chỉ sử dụng dữ liệu nội bộ cho mục đích học tập trong phạm vi môn học, không công khai hay tái phân phối. Các thông số thống kê mô tả, nguồn gốc và giấy phép của hai bộ dữ liệu được tóm tắt tại Bảng~\ref{tab:datasets}.
+
+\begin{table}[H]
+\centering
+\caption[Thống kê mô tả hai bộ dữ liệu CelebA-HQ và VGGFace2]{Thống kê mô tả, nguồn gốc và giấy phép của hai bộ dữ liệu sử dụng.}
+\label{tab:datasets}
+\begin{spacing}{1.08}
+\small
+\setlength{\tabcolsep}{7pt}
+\begin{tabular}{@{}lllrr@{}}
+\toprule
+\textbf{Bộ dữ liệu} & \textbf{Nguồn gốc} & \textbf{Giấy phép} & \textbf{Đối tượng} & \textbf{Số mẫu} \\
+\midrule
+\textbf{CelebA-HQ} \cite{karras2017celebahq} & NVIDIA & Công khai cho nghiên cứu & 6.217 & 30.000 \\
+\textbf{VGGFace2} \cite{cao2018vggface2} & ĐH Oxford (VGG) & Công khai cho nghiên cứu & 9.131 & 3.311.286 \\
+\bottomrule
+\end{tabular}
+\end{spacing}
+\end{table}
+
+Do bài báo gốc không công bố tập hiệu chỉnh ngưỡng riêng và mã nguồn đánh giá, nhóm chuẩn hóa giao thức đánh giá sinh trắc học (cố định \texttt{seed = 42}, so sánh mọi phương pháp trên cùng danh sách ảnh và tập cặp) như sau:
+\begin{itemize}\setlength{\itemsep}{2pt}\setlength{\parskip}{0pt}
+    \item \textbf{Chia tập không trùng đối tượng:} Tách rời hoàn toàn danh tính giữa tập hiệu chỉnh ngưỡng (\textit{Val}) và tập kiểm thử (\textit{Test}). Trên \textbf{CelebA-HQ}, tập \textit{Test} gồm 307 người (1.215 ảnh, lấy $\lceil n/5 \rceil$ ảnh cuối ở các người có $n \ge 15$ ảnh --- khớp bài báo); tập \textit{Val} chọn 300 người khác (1.583 ảnh) từ nhóm có 2--14 ảnh/người. Trên \textbf{VGGFace2}, giữ riêng tập huấn luyện gốc và tách 500 người thuộc tập test gốc thành 300 người \textit{Test} (1.500 ảnh) và 200 người \textit{Val} (1.000 ảnh), mỗi người 5 ảnh.
+    \item \textbf{Quy tắc tạo cặp so khớp 1:1:} Với đánh giá hiệu năng xác thực dưới cùng khóa $\mathbf{k}$, ghép toàn bộ cặp cùng người (\textit{genuine}, $|G| = \sum_i \binom{n_i}{2}$) và khác người (\textit{impostor}, $|I| = \binom{\sum_i n_i}{2} - |G|$) như tổng hợp tại Bảng~\ref{tab:protocol_splits}. Với \textit{ẩn danh}, ghép ảnh gốc với ảnh bảo vệ của cùng người; với \textit{không thể liên kết}, ghép hai ảnh bảo vệ của cùng người tạo bởi hai khóa khác nhau ($\mathbf{k}_1 \neq \mathbf{k}_2$).
+    \item \textbf{Chọn ngưỡng quyết định $\tau$ trên tập riêng:} Đánh giá hộp đen bằng độ tương đồng cosine trên bốn mô hình nhận dạng độc lập (IRSE50, IR152, FaceNet, MobileFace \cite{chen2018mobileface}). Với từng bộ dữ liệu, mô hình và kịch bản so khớp, ngưỡng $\tau$ được xác định \textit{chỉ trên tập Val} (lấy mức $\text{FMR} = 0.1\%$ làm ngưỡng chính ổn định và tham chiếu thêm $0.01\%$, $0.001\%$ theo bài báo), sau đó giữ cố định $\tau$ mang sang đánh giá trên tập \textit{Test}.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\caption[Quy mô chia tập Val/Test và số cặp genuine/impostor dự kiến]{Quy mô chia tập không trùng đối tượng (\texttt{seed = 42}) và số cặp so khớp \textit{genuine}/\textit{impostor} dự kiến trước khi loại ảnh lỗi.}
+\label{tab:protocol_splits}
+\begin{spacing}{1.08}
+\small
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\multirow{2}{*}{\textbf{Bộ dữ liệu}} & \multicolumn{2}{c}{\textbf{Tập hiệu chỉnh (Val)}} & \multicolumn{2}{c}{\textbf{Tập kiểm thử (Test)}} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+ & Người / Ảnh & Genuine / Impostor & Người / Ảnh & Genuine / Impostor \\
+\midrule
+\textbf{CelebA-HQ} & 300 / 1.583 & 4.949 / 1.247.204 & 307 / 1.215 & 1.854 / 735.651 \\
+\textbf{VGGFace2} & 200 / 1.000 & 2.000 / 497.500 & 300 / 1.500 & 3.000 / 1.121.250 \\
+\bottomrule
+\end{tabular}
+\end{spacing}
+\end{table}
 
 \subsubsection*{Độ đo sinh trắc học}
-% TODO: PSR@FMR, EER, AUC, ROC/DET, Gomez-Barrero D_sys, FID + lý do chọn theo chuẩn ISO/IEC 24745 & 19795-1
-\noindent\textit{[TODO: Liệt kê và giải thích lý do chọn các độ đo PSR@FMR, EER, AUC, đường ROC/DET, chỉ số không thể liên kết Gomez-Barrero $D_{\leftrightarrow}^{\text{sys}}$ \cite{gomezbarrero2017} và FID \cite{heusel2017fid}.]}
+Theo chuẩn ISO/IEC 19795-1 và ISO/IEC 24745 \cite{iso24745}, đồng thời để đối chiếu trực tiếp với bài báo gốc \cite{alam2025}, nhóm sử dụng bốn nhóm độ đo sau (công thức chi tiết xem Phụ lục~\ref{app:metric_formulas}):
+\begin{itemize}\setlength{\itemsep}{2pt}\setlength{\parskip}{0pt}
+    \item \textbf{FMR, FNMR và TAR@FMR:} Đo hiệu năng xác thực 1:1 tại điểm vận hành bảo mật thấp lỗi nhận nhầm (mốc chính $\text{FMR} = 0.1\%$ với ngưỡng $\tau$ khóa từ tập \textit{Val}), bảo đảm việc ẩn danh không làm hỏng khả năng xác thực chính chủ.
+    \item \textbf{EER, AUC và đường ROC/DET:} Đo khả năng phân tách tổng thể giữa cặp \textit{genuine} và \textit{impostor} không phụ thuộc vào một ngưỡng đơn lẻ, dùng đối chiếu trực tiếp kết quả xác thực của bài báo gốc.
+    \item \textbf{PSR@FMR và chỉ số $D_{\leftrightarrow}^{\text{sys}}$:} PSR tại $\text{FMR} \in \{0.1\%, 0.01\%, 0.001\%\}$ đo trực tiếp tính \textit{ẩn danh}, \textit{không thể liên kết đa khóa} và \textit{độ ổn định khả hủy} (trung bình $\pm$ độ lệch chuẩn qua nhiều khóa); chỉ số Gomez-Barrero $D_{\leftrightarrow}^{\text{sys}}$ \cite{gomezbarrero2017} đánh giá khả năng chống liên kết chéo độc lập với ngưỡng cắt $\tau$.
+    \item \textbf{FID và chi phí suy luận:} FID \cite{heusel2017fid} đo độ tự nhiên của ảnh bảo vệ so với phân phối ảnh thật; thời gian suy luận trung bình mỗi ảnh và VRAM tiêu thụ đo hiệu quả cải thiện độ trễ của phiên bản cải tiến (Mục~\ref{sec:limitations_improvement}).
+\end{itemize}
