@@ -173,8 +173,6 @@ class CanFG(nn.Module):
             p.requires_grad = False
         img_fake = self.G(img_a)#保护人脸
 
-        img_ano = self.Ano(img_a).detach()  # 匿名人脸
-
         #1、GAN 损失
         d_fake = self.D(img_fake)
         if self.mode == 'wgan':
