@@ -2,36 +2,43 @@
 \subsection{Bảng đối chiếu mã nguồn gốc với bài báo}
 \label{sec:code_mapping}
 
-% TODO: Hoàn thiện bảng đối chiếu file/hàm trong Source/ với công thức/đoạn mô tả trong bài báo FaceAnonyMixer
+\begin{sloppypar}Mã nguồn trong \texttt{Source/\allowbreak{}} cài đặt pipeline của Thuật toán~1 trong bài báo \cite{alam2025} qua hai luồng chạy: luồng tái lập trên bộ dữ liệu (\texttt{invert.py} $\rightarrow$\allowbreak{} \texttt{create\_\allowbreak{}fake\_\allowbreak{}dataset.py} $\rightarrow$\allowbreak{} \texttt{pair\_\allowbreak{}unique.py} $\rightarrow$\allowbreak{} \texttt{anonymize.py}) và luồng một ảnh kèm khóa (\texttt{protect\_\allowbreak{}face.py}). Bảng~\ref{tab:code_mapping} đối chiếu từng thành phần với công thức hoặc đoạn mô tả tương ứng. Ký hiệu cột cuối: \cOK~khớp, \cPT~khớp ý nhưng khác chi tiết, \cNO~không có. Bản phân tích đầy đủ (luồng xử lý lỗi, tham số mặc định) nằm trong \texttt{docs/\allowbreak{}seminar2/\allowbreak{}} của kho mã.\end{sloppypar}
+
 \begin{table}[H]
 \centering
-\caption[Bảng đối chiếu thành phần mã nguồn gốc với bài báo FaceAnonyMixer]{Đối chiếu các thành phần chính trong mã nguồn gốc (\texttt{Source/}) với công thức và mô tả trong bài báo FaceAnonyMixer \cite{alam2025}.}
+\caption[Bảng đối chiếu thành phần mã nguồn gốc với bài báo FaceAnonyMixer]{Đối chiếu các thành phần chính trong mã nguồn gốc (\texttt{Source/\allowbreak{}}) với công thức và mô tả trong bài báo FaceAnonyMixer \cite{alam2025}.}
 \label{tab:code_mapping}
-\begin{spacing}{1.08}
+\begin{spacing}{1.0}
 \footnotesize
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}P{3.0cm}P{4.2cm}P{3.0cm}P{4.6cm}@{}}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}P{2.4cm}P{4.1cm}P{2.5cm}P{5.6cm}C{0.5cm}@{}}
 \toprule
-\textbf{Thành phần} & \textbf{Tệp \& hàm trong \texttt{Source/}} & \textbf{Mục / Công thức} & \textbf{Vai trò cài đặt} \\
+\textbf{Thành phần} & \textbf{Tệp \& hàm trong \texttt{Source/\allowbreak{}}} & \textbf{Mục / Công thức} & \textbf{Vai trò cài đặt} & \\
 \midrule
-Tiền xử lý \& căn chỉnh & \texttt{lib/aligner.py} (\texttt{FaceAligner}) & Mục~4 (Pre-processing) & \textit{[TODO: Điền chi tiết]} \\
-\addlinespace[3pt]
-GAN Inversion & \texttt{invert.py} (\texttt{\_build\_e4e}, \texttt{\_pivot\_tune}) & Bước~1 ($\mathbf{z}_r = \mathbf{E}(\mathbf{x}_r)$) & \textit{[TODO: Điền chi tiết]} \\
-\addlinespace[3pt]
-Ánh xạ khóa & \texttt{create\_fake\_dataset.py}, \texttt{pair\_unique.py}, \texttt{protect\_face.py} & Bước~2 ($\mathbf{z}_f = \mathbf{S}(\mathbf{k})$) & \textit{[TODO: Điền chi tiết]} \\
-\addlinespace[3pt]
-Trộn tầng $\mathcal{W}^+$ & \texttt{lib/latent\_code.py} (\texttt{LatentCode}) & Bước~3 (Công thức~1) & \textit{[TODO: Điền chi tiết]} \\
-\addlinespace[3pt]
-Tăng cường dữ liệu & \texttt{lib/augmentations.py} (\texttt{ImageAugmenter}) & Bước~4 ($N$ biến thể) & \textit{[TODO: Điền chi tiết]} \\
-\addlinespace[3pt]
-Hàm mất mát ẩn danh & \texttt{lib/id\_loss.py} (\texttt{IDLoss}) & $\mathcal{L}_{\text{anon}}$ (Công thức~2) & \textit{[TODO: Điền chi tiết]} \\
-\addlinespace[3pt]
-Hàm mất mát danh tính & \texttt{lib/cons\_loss.py} (\texttt{ConsistencyLoss}) & $\mathcal{L}_{\text{idp}}$ (Công thức~3) & \textit{[TODO: Điền chi tiết]} \\
-\addlinespace[3pt]
-Hàm mất mát thuộc tính & \texttt{lib/attr\_loss.py} (\texttt{AttrLoss}) & $\mathcal{L}_{\text{attr}}$ (Công thức~4) & \textit{[TODO: Điền chi tiết]} \\
-\addlinespace[3pt]
-Vòng lặp tối ưu & \texttt{anonymize.py} (\texttt{main}) & Bước~5--6 (Thuật toán~1) & \textit{[TODO: Điền chi tiết]} \\
+Tiền xử lý \& căn chỉnh & \texttt{lib/\allowbreak{}aligner.py} (\texttt{FaceAligner.align\_\allowbreak{}face}, \texttt{\_\allowbreak{}ffhq\_\allowbreak{}quad\_\allowbreak{}from\_\allowbreak{}68}) & Mục~4 (MTCNN) & Phát hiện 68 điểm mốc bằng \texttt{face\_\allowbreak{}alignment} (SFD), cắt theo khung FFHQ về $256{\times}256$; không thấy mặt thì cắt giữa ảnh & \cPT \\
+\addlinespace[2pt]
+GAN Inversion & \texttt{invert.py} (\texttt{\_\allowbreak{}build\_\allowbreak{}e4e}, \texttt{\_\allowbreak{}get\_\allowbreak{}latents}, \texttt{\_\allowbreak{}pivot\_\allowbreak{}tune}) & Bước~1: $\mathbf{z}_r = \mathbf{E}(\mathbf{x}_r)$ & e4e \cite{tov2021e4e} cộng \texttt{latent\_\allowbreak{}avg} cho $\mathbf{z}_r \in \mathcal{W}^+$ ($18{\times}512$), sau đó tối ưu tiếp latent 150 bước (LPIPS $+\,0{,}1\cdot$MSE) & \cPT \\
+\addlinespace[2pt]
+Ánh xạ khóa & \texttt{protect\_\allowbreak{}face.py} (\texttt{\_\allowbreak{}key\_\allowbreak{}to\_\allowbreak{}seed}); \texttt{create\_\allowbreak{}fake\_\allowbreak{}dataset.py}, \texttt{pair\_\allowbreak{}unique.py} & Bước~2: $\mathbf{z}_f = \mathbf{S}(\mathbf{k})$ & Luồng một ảnh: khóa $\rightarrow$ seed $\rightarrow \mathbf{z}\sim\mathcal{N}(0,\mathbf{I}) \rightarrow$ \texttt{G.get\_\allowbreak{}w} với truncation $\psi = 0{,}7$. Luồng tái lập: mỗi danh tính được gán ngẫu nhiên một ảnh giả (seed 42) & \cPT \\
+\addlinespace[2pt]
+Bộ sinh StyleGAN2 & \texttt{models/\allowbreak{}load\_\allowbreak{}generator.py}; \texttt{models/\allowbreak{}genforce/\allowbreak{}models.py} & Mục~3.3: $\mathbf{D}$ & GenForce StyleGAN2-FFHQ 1024 \cite{karras2020stylegan2}, 18 tầng $\mathcal{W}^+$, đóng băng & \cOK \\
+\addlinespace[2pt]
+Trộn tầng $\mathcal{W}^+$ & \texttt{lib/\allowbreak{}latent\_\allowbreak{}code.py} (\texttt{LatentCode}) & Bước~3, Công thức~(1) & $[\mathbf{z}_r^{(0:2)}, \mathbf{z}_f^{(3:7)}, \mathbf{z}_r^{(8:17)}]$; chỉ tầng 3--7 được tối ưu, các tầng còn lại đóng băng & \cOK \\
+\addlinespace[2pt]
+Tăng cường dữ liệu & \texttt{lib/\allowbreak{}augmentations.py} (\texttt{ImageAugmenter}) & Bước~4 ($N$ biến thể) & $N{=}5$ biến thể (lật, xoay $\pm 10^{\circ}$, đổi màu, cắt), mã hóa bằng e4e; chỉ dùng khi danh tính có 1 ảnh & \cPT \\
+\addlinespace[2pt]
+Hàm mất mát ẩn danh & \texttt{lib/\allowbreak{}id\_\allowbreak{}loss.py} (\texttt{IDLoss}) & $\mathcal{L}_{\text{anon}}$, Công thức~(2) & Cosine giữa embedding ArcFace IR-SE50 \cite{deng2019arcface} đã chuẩn hóa L2, trừ biên $m{=}0$, kẹp tại 0, lấy trung bình theo batch & \cOK \\
+\addlinespace[2pt]
+Hàm mất mát danh tính & \texttt{lib/\allowbreak{}cons\_\allowbreak{}loss.py} (\texttt{ConsistencyLoss}) & $\mathcal{L}_{\text{idp}}$, Công thức~(3) & Trung bình khoảng cách L2 trên các cặp $i<j$ (chia $N(N{-}1)/2$), nên \textbf{gấp 2 lần} Công thức~(3) & \cPT \\
+\addlinespace[2pt]
+Hàm mất mát thuộc tính & \texttt{lib/\allowbreak{}attr\_\allowbreak{}loss.py} (\texttt{AttrLoss}) & $\mathcal{L}_{\text{attr}}$, Công thức~(4) & FaRL \cite{zheng2022farl} (CLIP ViT-B/16); L1 trên toàn bộ 197 token, lấy trung bình mỗi token rồi cộng & \cPT \\
+\addlinespace[2pt]
+Vòng lặp tối ưu & \texttt{anonymize.py} (\texttt{main}, \texttt{\_\allowbreak{}build\_\allowbreak{}optimizer}); \texttt{protect\_\allowbreak{}face.py} (\texttt{main}) & Bước~5--6, Công thức~(5) & Adam, $\eta{=}0{,}01$, 50 bước, \texttt{MultiStepLR} ($\times 0{,}8$ ở 75\% và 90\%); $\lambda_{\text{id}}{=}10$, $\lambda_{\text{attr}}{=}0{,}15$, $\lambda_{\text{cons}}{=}10$ & \cPT \\
+\addlinespace[2pt]
+Hàm so khớp \& độ đo & Không có & Mục~4 (PSR, EER, AUC, FID) & Mã gốc không có script đánh giá; nhóm phải tự cài đặt & \cNO \\
 \bottomrule
 \end{tabular}
 \end{spacing}
 \end{table}
+
+Bộ 37 unit test trong \texttt{tests/\allowbreak{}} kiểm tra phần tính toán của các thành phần trên bằng bộ trích đặc trưng giả có đầu ra biết trước (không tải trọng số pretrained). Kết quả: 36 đạt, 0 lỗi, 1 \textit{xfail}. Trường hợp \textit{xfail} là test xác nhận $\mathcal{L}_{\text{idp}}$ của mã không bằng Công thức~(3).

@@ -2,12 +2,16 @@
 \subsection{Các chi tiết cài đặt bài báo không nêu và lý do thiết kế}
 \label{sec:undisclosed_details}
 
-% TODO: Phân tích chi tiết các điểm khác biệt/ẩn đã phát hiện trong Source/ và lý do kỹ thuật
+Tác giả không giải thích các lựa chọn dưới đây; phần lý do là suy luận kỹ thuật của nhóm từ mã nguồn.
+
 \begin{itemize}\setlength{\itemsep}{3pt}\setlength{\parskip}{0pt}
-    \item \textbf{Bộ căn chỉnh khuôn mặt (SFD thay vì MTCNN):} \textit{[TODO]}
-    \item \textbf{Tinh chỉnh Pivot Tuning Inversion (PTI 150 bước):} \textit{[TODO]}
-    \item \textbf{Đóng băng tầng $0\text{--}2$ và $8\text{--}17$ trong $\mathcal{W}^+$:} \textit{[TODO]}
-    \item \textbf{Trọng số hàm mất mát và lịch trình tốc độ học (\texttt{MultiStepLR}):} \textit{[TODO]}
-    \item \textbf{Chi tiết trích đặc trưng trong \texttt{IDLoss}, \texttt{ConsistencyLoss}, \texttt{AttrLoss}:} \textit{[TODO]}
-    \item \textbf{Hai cơ chế ánh xạ khóa và khoảng trống bộ script đánh giá:} \textit{[TODO]}
+    \item \textbf{Bộ căn chỉnh khuôn mặt (SFD thay vì MTCNN):} e4e và StyleGAN2-FFHQ được huấn luyện trên ảnh căn theo khung FFHQ (tính từ vị trí mắt và miệng). Căn đúng khung này giúp latent nghịch đảo chính xác hơn. MTCNN trong bài báo nhiều khả năng chỉ dùng ở khâu đánh giá với các mô hình FR.
+    \item \textbf{Tinh chỉnh latent 150 bước sau e4e:} e4e ưu tiên khả năng chỉnh sửa hơn độ trung thực tái tạo. Tối ưu thêm bằng LPIPS và MSE giúp các tầng được giữ lại (0--2 và 8--17) mang đúng tư thế, màu sắc và nền của ảnh gốc. Tên hàm là \texttt{\_\allowbreak{}pivot\_\allowbreak{}tune} nhưng hàm \emph{không} tinh chỉnh trọng số bộ sinh như phương pháp Pivot Tuning gốc.
+    \item \textbf{Đóng băng tầng $0\text{--}2$ và $8\text{--}17$ trong $\mathcal{W}^+$:} bài báo cập nhật toàn bộ $\mathbf{z}_p$, còn mã chỉ tối ưu tầng 3--7. Cách này giữ cố định tư thế và chi tiết ảnh gốc, đồng thời thu nhỏ không gian tìm kiếm từ $18{\times}512$ xuống $5{\times}512$.
+    \item \textbf{Trọng số hàm mất mát và lịch trình tốc độ học (\texttt{MultiStepLR}):} Công thức~(5) gán $\lambda_2$ cho $\mathcal{L}_{\text{idp}}$, nhưng phần cài đặt của bài báo lại gán $\lambda_2{=}0{,}15$ cho thuộc tính. Mã đặt tên trọng số theo nghĩa, khớp với phần cài đặt. Mã còn giảm tốc độ học $\times 0{,}8$ ở 75\% và 90\% số bước để mã ẩn hội tụ ổn định.
+    \item \textbf{Chi tiết trích đặc trưng trong \texttt{IDLoss}, \texttt{ConsistencyLoss}, \texttt{AttrLoss}:} ảnh $256{\times}256$ được cắt vùng \texttt{[35:223, 32:220]} rồi đưa về $112{\times}112$ trước ArcFace, theo quy ước của e4e. $\mathcal{L}_{\text{attr}}$ dùng mọi token của ViT thay vì chỉ embedding cuối, để giữ thông tin không gian (tư thế, biểu cảm). $\mathcal{L}_{\text{idp}}$ chia cho số cặp $N(N{-}1)/2$ nên có giá trị gấp 2 lần Công thức~(3); hệ số này tương đương nhân đôi $\lambda_{\text{cons}}$ và không đổi hướng tối ưu. $\mathcal{L}_{\text{anon}}$ và $\mathcal{L}_{\text{attr}}$ được \emph{cộng} qua mọi ảnh và biến thể thay vì lấy trung bình.
+    \item \textbf{Truncation và biến thể ảnh:} mã ẩn từ khóa được kéo về gần $\bar{\mathbf{w}}$ với $\psi = 0{,}7$ để ảnh giả có chất lượng ổn định. Biến thể cho $\mathcal{L}_{\text{idp}}$ chỉ là phép biến đổi ảnh đơn giản (lật, xoay, đổi màu, cắt), không phải biến thể tư thế hay biểu cảm như bài báo mô tả.
+    \item \textbf{Hai cơ chế ánh xạ khóa và khoảng trống bộ script đánh giá:} luồng tái lập dùng kho 60.000 ảnh giả sinh trước (không cố định seed) và gán mỗi danh tính một ảnh, nên khóa là ảnh được gán chứ không phải seed. Luồng \texttt{protect\_\allowbreak{}face.py} dùng khóa làm seed, đúng định nghĩa $\mathbf{S}(\mathbf{k})$. Mã gốc không có hàm tính PSR, EER, AUC hay FID.
 \end{itemize}
+
+\noindent\textbf{Các lỗi cần xử lý trước khi chạy tái lập.} (i) Khi thiếu tệp latent nghịch đảo hoặc tệp latent giả, lớp dữ liệu trả về tensor 0 mà không báo lỗi. (ii) Latent nghịch đảo được lưu theo tên tệp, nên với VGGFace2 hai danh tính trùng tên tệp sẽ dùng chung một latent. (iii) \texttt{anonymize.py} khởi tạo \texttt{AttrLoss} trên CUDA cố định, gây lỗi trên máy không có GPU. Trường hợp (i) và (ii) có unit test minh họa trong \texttt{tests/\allowbreak{}}.
