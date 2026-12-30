@@ -4,7 +4,8 @@ Chạy lại các thực nghiệm E1–E11 của bài *FaceAnonyMixer: Cancelabl
 (M. T. Alam, F. Shamshad, F. Karray, K. Nandakumar, IJCB 2025, [arXiv:2508.05636](https://arxiv.org/abs/2508.05636)).
 Danh sách và lý do gom nhóm thực nghiệm nằm ở [`experiment_plan.md`](experiment_plan.md).
 
-**Trạng thái: chưa chạy trên GPU.** Các notebook mới được kiểm tra trên CPU với dữ liệu giả và model giả.
+**Trạng thái: đã chạy xong subset cả năm notebook (28–29/12/2026), chưa chạy full.** Số liệu và nhận xét:
+[`results_subset.md`](results_subset.md).
 
 | Notebook | Nội dung | Cần chạy trước |
 |---|---|---|
@@ -21,8 +22,7 @@ Notebook chỉ gọi hàm; phần cài đặt nằm trong `Source/utils/`.
 ### Chuẩn bị một lần
 
 1. Nhánh `exp/seminar2-reproduction` phải có trên GitHub, vì notebook clone mã từ đó.
-2. Tạo token tại trang tài khoản Kaggle. Trong Colab, mở **Secrets** (biểu tượng chìa khóa), thêm `KAGGLE_USERNAME` và
-   `KAGGLE_KEY`, rồi cho `00_prepare.ipynb` quyền đọc. Nếu dùng token kiểu mới, thêm `KAGGLE_API_TOKEN` và sửa
+2. Tạo token tại trang tài khoản Kaggle. Trong Colab, mở **Secrets** (biểu tượng chìa khóa), thêm `KAGGLE_API_TOKEN` và sửa
    `KAGGLE_SECRETS` trong cell tham số. Không ghi token vào notebook.
 3. Kiểm tra dung lượng Google Drive. Trọng số, `CelebAMask-HQ.zip`, ảnh và latent đều được lưu ở `DRIVE_ROOT`.
 
@@ -32,7 +32,7 @@ Notebook chỉ gọi hàm; phần cài đặt nằm trong `Source/utils/`.
    GPU, đổi `DRIVE_ROOT` ở cả năm notebook sang thư mục mới rồi chạy lại từ 00, để không dùng lẫn latent cũ.
 2. Sửa cell tham số nếu cần, rồi chạy lần lượt từ trên xuống. Thứ tự: 00, 01, sau đó 02, 03, 04 theo thứ tự bất kỳ.
 3. Khi Colab ngắt, mở lại và chạy từ đầu notebook. Latent, ảnh bảo vệ và embedding đã xong được dùng lại từ Drive.
-4. Xóa output trước khi commit, vì output có ảnh khuôn mặt (**Edit → Clear all outputs**).
+4. Xóa output trước khi commit, vì output có ảnh khuôn mặt.
 
 ### Chuyển từ subset sang full
 
@@ -81,8 +81,8 @@ Dữ liệu thô giải nén ở ổ cục bộ của Colab và mất khi ngắt
 
 | Mục | Giá trị |
 |---|---|
-| GPU | Colab A100, 1 GPU, cùng loại với bài báo (A100 40GB). Dung lượng VRAM thực tế do `print_env()` in ra |
-| Python, PyTorch, CUDA trên Colab | Chưa chạy. `print_env()` in ra và `save_run()` ghi vào từng file JSON |
+| GPU (subset) | A100-SXM4-40GB |
+| Trên Colab | Python 3.13.18, PyTorch 2.14.1+cu130, CUDA 13.0 |
 | `pytorch-fid` | 0.3.0 |
 | `face-alignment` | 1.5.0 |
 | `lpips` | 0.1.4 |
@@ -117,6 +117,8 @@ Chỉ đổi khóa bằng `key_seed`, không đổi `SEED`.
 
 - **`irse50` không phải đánh giá black-box.** Trọng số đánh giá trùng với ArcFace IR-SE50 trong L_anon và L_idp;
   chỉ khác cách căn chỉnh ảnh. Phương pháp đã tối ưu trực tiếp để đánh lừa chính model này.
+- **PSR trong Tab. 1, 2, 4 của bài giảm khi FMR nhỏ đi, ngược với định nghĩa của chính bài.** Xem mục 3 của
+  `results_subset.md` trước khi so số.
 - **Subset không dùng để so với bài báo.** 10 người mỗi bộ chỉ đủ để kiểm tra notebook chạy được.
 - **D_sys trên subset bị lệch lên, không dùng để kết luận.** Quá ít cặp mated so với 100 bin, nên nhiều bin chỉ có mated và
   bị tính là liên kết được hoàn toàn.
@@ -147,27 +149,29 @@ Giả định của nhóm ở chỗ bài báo không nêu:
 
 Số của bài báo nằm trong bảng của từng notebook, ở cột "Bài báo". Không điền số vào đây khi chưa có file JSON tương ứng.
 
+Tóm tắt; bảng đầy đủ ở [`results_subset.md`](results_subset.md). Subset chỉ xác nhận notebook chạy được.
+
 | Thực nghiệm | Subset | Full |
 |---|---|---|
-| Giây mỗi lượt, VRAM đỉnh (A100) | Chưa chạy | – |
-| E1 – PSR, Tab. 1 | Chưa chạy | Chưa chạy |
+| Giây mỗi lượt, VRAM đỉnh (A100, 6 ảnh) | 0,22 giây; 11,8 GB | – |
+| E1 – PSR, Tab. 1 | 100% ở mọi ô | Chưa chạy |
 | E2 – Face++, Tab. 3 | Không chạy | Không chạy |
-| E3 – EER, AUC, Tab. 5 | Chưa chạy | Chưa chạy |
-| E4 – FID | Chưa chạy | Chưa chạy |
-| E5 – PSR giữa hai khóa, Tab. 2 | Chưa chạy | Chưa chạy |
-| E6 – D_sys, Fig. 5 | Chưa chạy | Chưa chạy |
-| E7 – 5 khóa, Tab. 6 | Chưa chạy | Không có trong kế hoạch |
-| E8 – bỏ L_idp | Chưa chạy | Chưa chạy |
-| E9 – bỏ L_attr | Chưa chạy | Không có trong kế hoạch |
-| E10 – bỏ L_anon | Chưa chạy | Không có trong kế hoạch |
-| E11a – thay latent | Chưa chạy | Chưa chạy |
-| E11b – mapper | Chưa chạy | Chưa chạy |
+| E3 – EER, Tab. 5 | Khóa riêng: CelebA-HQ 0%, VGGFace2 0,5–2,6%. Khóa chung: 5,5–7,3%, 3,0–9,0% | Chưa chạy |
+| E4 – FID | 96,06 và 192,84 | Chưa chạy |
+| E5 – PSR giữa hai khóa, Tab. 2 | Trung bình 52,09 / 69,78 / 83,76% | Chưa chạy |
+| E6 – D_sys, Fig. 5 | CelebA-HQ 0,44–0,57; VGGFace2 0,26–0,34 | Chưa chạy |
+| E7 – 5 khóa, Tab. 6 | 100% cả 5 khóa | Không có trong kế hoạch |
+| E8 – bỏ L_idp | EER 12,5–13,9% (đủ loss: 0%) | Chưa chạy |
+| E9 – bỏ L_attr | EER 0%, PSR 100%; ngoại hình thay đổi | Không có trong kế hoạch |
+| E10 – bỏ L_anon | PSR 5,3–31,6% (đủ loss: 100%) | Không có trong kế hoạch |
+| E11a – thay latent | PSR 97,37–100% | Chưa chạy |
+| E11b – mapper | PSR 98–100%, mapper học chưa đủ nên chưa kết luận | Chưa chạy |
 
 ## Nguồn mã và khai báo dùng AI
 
 - Mã sinh ảnh trong `Source/` (trừ `Source/utils/`) lấy từ mã nguồn của tác giả,
   [talha-alam/faceanonymixer](https://github.com/talha-alam/faceanonymixer), giấy phép MIT.
-- `Source/utils/`, `tests/` và các notebook do nhóm bổ sung, **viết với sự hỗ trợ của công cụ AI** (Claude, qua Claude Code)
+- `Source/utils/`, `tests/` và các notebook do nhóm bổ sung, **viết với sự hỗ trợ của công cụ AI** (Claude)
   theo `docs/orca_spec.md`. Thành viên nhóm chịu trách nhiệm đọc hiểu, chạy và kiểm tra kết quả.
 - Số liệu "bài báo" được chép từ PDF. Test kiểm tra trung bình của Tab. 1, 2, 6 và Std của Tab. 6 khớp với số in trong bài.
 - Không đưa ảnh khuôn mặt, dataset, trọng số hay token lên GitHub.
