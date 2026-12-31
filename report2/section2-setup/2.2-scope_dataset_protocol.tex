@@ -3,13 +3,44 @@
 \label{sec:scope_dataset_protocol}
 
 \subsubsection*{Phạm vi tái lập và cách thực hiện}
-% TODO: Chọn Toàn phần hoặc Cốt lõi + lý do; Chạy mã gốc hay tự cài đặt phần cốt lõi
-\noindent\textit{[TODO: Nêu rõ phạm vi tái lập (Toàn phần / Cốt lõi), cách thực hiện (chạy mã gốc / tự cài đặt phần cốt lõi) và lý do lựa chọn.]}
+\begin{itemize}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+    \item \textbf{Phạm vi tái lập:} Chọn mức \textbf{Cốt lõi}, tái lập các thực nghiệm theo bốn tiêu chí ISO/IEC 24745 \cite{iso24745}; bỏ đánh giá qua Face++ API có phí, thay bằng các phân tích tự thiết kế (Mục~\ref{sec:experiments_demo}).
+    \item \textbf{Cách thực hiện:} Chạy mã nguồn gốc để sinh ảnh bảo vệ, tự cài đặt toàn bộ mô-đun đánh giá sinh trắc học (không có trong mã gốc) và bổ sung phiên bản tối ưu lặp nhanh nhằm giảm độ trễ (Mục~\ref{sec:limitations_improvement}).
+\end{itemize}
 
 \subsubsection*{Bộ dữ liệu và giao thức đánh giá}
-% TODO: Tên, nguồn, giấy phép, số đối tượng, số mẫu; chia tập không trùng đối tượng; cặp genuine/impostor; chọn ngưỡng trên tập riêng
-\noindent\textit{[TODO: Mô tả CelebA-HQ \cite{karras2017celebahq}, VGGFace2 \cite{cao2018vggface2} (nguồn, giấy phép, số đối tượng, số mẫu) và giao thức chia tập không trùng đối tượng, tập validation chọn ngưỡng $\tau$.]}
+Thực nghiệm dùng hai bộ dữ liệu theo bài báo gốc \cite{alam2025} là \textbf{CelebA-HQ} \cite{karras2017celebahq} và \textbf{VGGFace2} \cite{cao2018vggface2} (Bảng~\ref{tab:datasets}). Do trang phân phối chính thức VGGFace2 đã đóng, nhóm dùng bản sao cộng đồng trên Kaggle và cam kết với giảng viên chỉ dùng nội bộ cho học tập, không công khai hay tái phân phối.
 
-\subsubsection*{Độ đo sinh trắc học}
-% TODO: PSR@FMR, EER, AUC, ROC/DET, Gomez-Barrero D_sys, FID + lý do chọn theo chuẩn ISO/IEC 24745 & 19795-1
-\noindent\textit{[TODO: Liệt kê và giải thích lý do chọn các độ đo PSR@FMR, EER, AUC, đường ROC/DET, chỉ số không thể liên kết Gomez-Barrero $D_{\leftrightarrow}^{\text{sys}}$ \cite{gomezbarrero2017} và FID \cite{heusel2017fid}.]}
+\begin{table}[H]
+\centering
+\caption[Thống kê bộ dữ liệu và quy mô chia tập Val/Test]{Thống kê hai bộ dữ liệu, quy mô chia tập không trùng danh tính (\texttt{seed = 42}) và số cặp \textit{genuine}/\textit{impostor} dự kiến (trước khi loại ảnh lỗi).}
+\label{tab:datasets}
+\begin{spacing}{1.05}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}P{2.2cm}P{2.6cm}P{2.3cm}C{3.6cm}C{3.8cm}@{}}
+\toprule
+\textbf{Bộ dữ liệu} & \textbf{Nguồn / Giấy phép} & \textbf{Tổng (ID / Ảnh)} & \textbf{Tập Val} \newline (ID/Ảnh; Gen/Imp) & \textbf{Tập Test (khớp bài báo)} \newline (ID/Ảnh; Gen/Imp) \\
+\midrule
+\textbf{CelebA-HQ} \cite{karras2017celebahq} & NVIDIA / Nghiên cứu phi TM & 6.217 / 30.000 & 300 / 1.583 \newline 4.949 / 1.247.204 & 307 / 1.215 \newline 1.854 / 735.651 \\
+\addlinespace[2pt]
+\textbf{VGGFace2} \cite{cao2018vggface2} & ĐH Oxford / Nội bộ học thuật & 9.131 / 3.311.286 & 200 / 1.000 \newline 2.000 / 497.500 & 300 / 1.500 \newline 3.000 / 1.121.250 \\
+\bottomrule
+\end{tabular}
+\end{spacing}
+\end{table}
+
+Do bài báo gốc không công bố tập hiệu chỉnh ngưỡng và mã đánh giá, nhóm chuẩn hóa giao thức (cố định \texttt{seed = 42}, dùng chung danh sách ảnh và cặp so khớp):
+\begin{itemize}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+    \item \textbf{Chia tập không trùng đối tượng:} Tách rời danh tính giữa \textit{Val} và \textit{Test} (Bảng~\ref{tab:datasets}). Trên CelebA-HQ, \textit{Test} lấy $\lceil n/5 \rceil$ ảnh cuối ở người có $n \ge 15$ ảnh (khớp bài báo), \textit{Val} lấy từ nhóm 2--14 ảnh/người; trên VGGFace2, tách tập test gốc (500 người, 5 ảnh/người) thành \textit{Test} và \textit{Val}.
+    \item \textbf{Quy tắc tạo cặp 1:1:} Dưới cùng khóa $\mathbf{k}$, ghép toàn bộ cặp cùng người ($|G| = \sum_i \binom{n_i}{2}$) và khác người ($|I| = \binom{\sum_i n_i}{2} - |G|$). Với \textit{ẩn danh}, ghép ảnh gốc--ảnh bảo vệ cùng người; với \textit{không thể liên kết}, ghép hai ảnh bảo vệ cùng người khác khóa ($\mathbf{k}_1 \neq \mathbf{k}_2$).
+    \item \textbf{Chọn ngưỡng $\tau$:} Đánh giá hộp đen bằng cosine trên bốn mô hình độc lập (IRSE50, IR152, FaceNet, MobileFace \cite{chen2018mobileface}). Ngưỡng $\tau$ xác định \textit{chỉ trên Val} (mốc chính $\text{FMR} = 0.1\%$, tham chiếu $0.01\%, 0.001\%$) rồi khóa cố định sang \textit{Test}.
+\end{itemize}
+
+\noindent\textbf{Độ đo sinh trắc học:} Theo chuẩn ISO/IEC 19795-1 và ISO/IEC 24745 \cite{iso24745} (công thức chi tiết tại Phụ lục~\ref{app:metric_formulas}):
+\begin{itemize}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+    \item \textbf{FMR, FNMR, TAR@FMR:} Hiệu năng xác thực 1:1 tại mốc $\text{FMR} = 0.1\%$ với ngưỡng $\tau$ khóa từ \textit{Val}.
+    \item \textbf{EER, AUC, ROC/DET:} Khả năng phân tách tổng thể \textit{genuine}/\textit{impostor} không phụ thuộc ngưỡng, đối chiếu bài báo.
+    \item \textbf{PSR@FMR và $D_{\leftrightarrow}^{\text{sys}}$:} PSR tại $\text{FMR} \in \{0.1\%, 0.01\%, 0.001\%\}$ đo ẩn danh, không thể liên kết, khả hủy (TB $\pm$ ĐLC qua nhiều khóa); $D_{\leftrightarrow}^{\text{sys}}$ \cite{gomezbarrero2017} đo liên kết chéo độc lập ngưỡng.
+    \item \textbf{FID và chi phí suy luận:} FID \cite{heusel2017fid} đo độ tự nhiên ảnh; thời gian/ảnh và VRAM đo hiệu quả cải thiện độ trễ (Mục~\ref{sec:limitations_improvement}).
+\end{itemize}

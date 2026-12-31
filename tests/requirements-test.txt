@@ -1,0 +1,9 @@
+# Thư viện cần để chạy bộ unit test trong tests/
+# Cài: pip install -r tests/requirements-test.txt
+pytest>=8
+torch
+torchvision
+numpy
+Pillow
+opencv-python-headless
+tqdm

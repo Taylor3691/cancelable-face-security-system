@@ -1,11 +1,18 @@
-% Phụ trách: Lê Đức Thành (23120165)
+% Phụ trách: Hoàng Ngọc (23120146)
 \subsection{Danh sách thí nghiệm dự kiến và kịch bản video demo}
 \label{sec:experiments_demo}
 
-\subsubsection*{Các thí nghiệm dự kiến thực hiện}
-% TODO: Tái lập cốt lõi, ablation 3 hàm mất mát, độ ổn định 5 khóa, khảo sát siêu tham số / cross-dataset / cải tiến
-\noindent\textit{[TODO: Liệt kê các nhóm thí nghiệm: (1) Tái lập cốt lõi, (2) Ablation từng hàm mất mát, (3) Độ ổn định theo khóa/hạt giống, (4) Thí nghiệm kiểm chứng hạn chế và cải tiến cho điểm thưởng cuối kỳ.]}
+\noindent\textbf{Các thí nghiệm dự kiến thực hiện:} Nhóm dự kiến chạy \textbf{12 thực nghiệm} trên CelebA-HQ và VGGFace2 (đã kiểm thử trên tập con), chia bốn nhóm (chi tiết tại Phụ lục~\ref{app:experiment_list}, Bảng~\ref{tab:experiment_list}):
+\begin{enumerate}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+    \item \textbf{Chuẩn ISO/IEC 24745 \cite{iso24745} (\texttt{TN1--TN4}):} Bảo toàn hiệu năng (\texttt{TN1}), không thể liên kết (\texttt{TN2}), không thể đảo ngược (\texttt{TN3}) và khả hủy theo khóa (\texttt{TN4}).
+    \item \textbf{Tái lập bổ sung, không API (\texttt{TN5--TN6}):} Ẩn danh (\texttt{TN5}) và chất lượng FID (\texttt{TN6}); bỏ Face++ API có phí.
+    \item \textbf{Ablation ba hàm mất mát (\texttt{TN7--TN9}):} Đặt trọng số bằng $0$ cho $\mathcal{L}_{\text{anon}}$ (\texttt{TN7}), $\mathcal{L}_{\text{idp}}$ (\texttt{TN8}) và $\mathcal{L}_{\text{attr}}$ (\texttt{TN9}).
+    \item \textbf{Hạn chế \& cải tiến (\texttt{TN10--TN12}):} Chi phí theo $T$/\texttt{\_pivot\_tune} (\texttt{TN10}), tối ưu nhanh vs. mã gốc (\texttt{TN11}), mở rộng $\mathcal{L}_{\text{anon}}$ cho MobileFaceNet (\texttt{TN12}).
+\end{enumerate}
 
-\subsubsection*{Kịch bản video demo dự kiến (5--10 phút)}
-% TODO: Các bước sẽ quay, mẫu genuine/impostor/trường hợp quyết định sai, cách bảo vệ/làm mờ dữ liệu sinh trắc
-\noindent\textit{[TODO: Mô tả kịch bản 6 phần video demo (hiển thị commit, giới thiệu, cài đặt theo README, chạy thực nghiệm chính, xuất kết quả/ROC, demo đăng ký \& xác thực cặp genuine/impostor/ca sai và quy định bảo vệ dữ liệu sinh trắc).]}
+\noindent\textbf{Kịch bản video demo (5--10 phút, $\ge 1080\text{p}$, tiếng Việt, đúng commit nộp bài):}
+\begin{itemize}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+    \item \textbf{Quy trình \& kết quả ($\approx$5{,}5 phút):} Hiện commit Git, kiểm tra GPU/cài đặt (\texttt{README.md}); chạy sinh ảnh và đánh giá (tua nhanh đoạn lặp có ghi thời gian bỏ qua); xuất JSON, ROC/DET, $D_{\leftrightarrow}^{\text{sys}}$ đối chiếu báo cáo và bản tối ưu nhanh.
+    \item \textbf{Demo đăng ký \& xác thực ($\approx$2{,}5 phút):} Minh họa cặp \textit{genuine} (cùng khóa $\rightarrow$ khớp), \textit{impostor}/khác khóa ($\rightarrow$ từ chối) và một ca sai (MobileFaceNet hoặc góc nghiêng) kèm giải thích.
+    \item \textbf{Bảo vệ dữ liệu sinh trắc:} Chỉ dùng ảnh công khai cho học tập, không dùng ảnh cá nhân chưa đồng ý, chỉ chia sẻ riêng cho giảng viên/TA qua Drive/OneDrive.
+\end{itemize}

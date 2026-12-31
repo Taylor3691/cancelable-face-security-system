@@ -2,36 +2,32 @@
 \subsection{Bảng đối chiếu mã nguồn gốc với bài báo}
 \label{sec:code_mapping}
 
-% TODO: Hoàn thiện bảng đối chiếu file/hàm trong Source/ với công thức/đoạn mô tả trong bài báo FaceAnonyMixer
-\begin{table}[H]
-\centering
-\caption[Bảng đối chiếu thành phần mã nguồn gốc với bài báo FaceAnonyMixer]{Đối chiếu các thành phần chính trong mã nguồn gốc (\texttt{Source/}) với công thức và mô tả trong bài báo FaceAnonyMixer \cite{alam2025}.}
-\label{tab:code_mapping}
-\begin{spacing}{1.08}
+{\setstretch{1.02}
 \footnotesize
 \setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}P{3.0cm}P{4.2cm}P{3.0cm}P{4.6cm}@{}}
+\begin{longtable}{@{}P{2.5cm}P{5.4cm}P{4.4cm}P{2.7cm}@{}}
+\caption[Bảng đối chiếu mã nguồn gốc với bài báo theo từng giai đoạn pipeline]{Đối chiếu từng giai đoạn trong pipeline của mã nguồn gốc (\texttt{Source/\allowbreak{}}) với các mục tương ứng trong bài báo FaceAnonyMixer \cite{alam2025}.}
+\label{tab:code_mapping} \\
 \toprule
-\textbf{Thành phần} & \textbf{Tệp \& hàm trong \texttt{Source/}} & \textbf{Mục / Công thức} & \textbf{Vai trò cài đặt} \\
+\textbf{Giai đoạn} & \textbf{Ý nghĩa} & \textbf{Tệp \& hàm (\texttt{Source/\allowbreak{}})} & \textbf{Mục bài báo} \\
 \midrule
-Tiền xử lý \& căn chỉnh & \texttt{lib/aligner.py} (\texttt{FaceAligner}) & Mục~4 (Pre-processing) & \textit{[TODO: Điền chi tiết]} \\
-\addlinespace[3pt]
-GAN Inversion & \texttt{invert.py} (\texttt{\_build\_e4e}, \texttt{\_pivot\_tune}) & Bước~1 ($\mathbf{z}_r = \mathbf{E}(\mathbf{x}_r)$) & \textit{[TODO: Điền chi tiết]} \\
-\addlinespace[3pt]
-Ánh xạ khóa & \texttt{create\_fake\_dataset.py}, \texttt{pair\_unique.py}, \texttt{protect\_face.py} & Bước~2 ($\mathbf{z}_f = \mathbf{S}(\mathbf{k})$) & \textit{[TODO: Điền chi tiết]} \\
-\addlinespace[3pt]
-Trộn tầng $\mathcal{W}^+$ & \texttt{lib/latent\_code.py} (\texttt{LatentCode}) & Bước~3 (Công thức~1) & \textit{[TODO: Điền chi tiết]} \\
-\addlinespace[3pt]
-Tăng cường dữ liệu & \texttt{lib/augmentations.py} (\texttt{ImageAugmenter}) & Bước~4 ($N$ biến thể) & \textit{[TODO: Điền chi tiết]} \\
-\addlinespace[3pt]
-Hàm mất mát ẩn danh & \texttt{lib/id\_loss.py} (\texttt{IDLoss}) & $\mathcal{L}_{\text{anon}}$ (Công thức~2) & \textit{[TODO: Điền chi tiết]} \\
-\addlinespace[3pt]
-Hàm mất mát danh tính & \texttt{lib/cons\_loss.py} (\texttt{ConsistencyLoss}) & $\mathcal{L}_{\text{idp}}$ (Công thức~3) & \textit{[TODO: Điền chi tiết]} \\
-\addlinespace[3pt]
-Hàm mất mát thuộc tính & \texttt{lib/attr\_loss.py} (\texttt{AttrLoss}) & $\mathcal{L}_{\text{attr}}$ (Công thức~4) & \textit{[TODO: Điền chi tiết]} \\
-\addlinespace[3pt]
-Vòng lặp tối ưu & \texttt{anonymize.py} (\texttt{main}) & Bước~5--6 (Thuật toán~1) & \textit{[TODO: Điền chi tiết]} \\
+\endfirsthead
+\multicolumn{4}{r}{\footnotesize\textit{(Tiếp theo Bảng~\ref{tab:code_mapping})}} \\
+\toprule
+\textbf{Giai đoạn} & \textbf{Ý nghĩa} & \textbf{Tệp \& hàm (\texttt{Source/\allowbreak{}})} & \textbf{Mục bài báo} \\
+\midrule
+\endhead
 \bottomrule
-\end{tabular}
-\end{spacing}
-\end{table}
+\endfoot
+0. Tiền xử lý \& căn chỉnh & Phát hiện điểm mốc (SFD), căn chỉnh khung FFHQ; cắt giữa nếu không thấy mặt. & \texttt{lib/\allowbreak{}aligner.py} (\texttt{FaceAligner.\allowbreak{}align\_\allowbreak{}face}) & Mục~4 (bài báo nêu MTCNN) \\
+1. Nghịch đảo GAN ($\mathbf{E}$) \& tinh chỉnh & Chiếu ảnh thật sang $\mathcal{W}^+$ bằng e4e \cite{tov2021e4e}, rồi tinh chỉnh thêm bằng LPIPS+MSE để tăng độ trung thực. & \texttt{invert.py} (\texttt{\_\allowbreak{}get\_\allowbreak{}latents}, \texttt{\_\allowbreak{}pivot\_\allowbreak{}tune}); \texttt{models/\allowbreak{}psp.py} (\texttt{pSp}) & Mục~3.3; Alg.~1 (B1); tinh chỉnh không rõ \\
+2. Ánh xạ khóa ($\mathbf{S}$) & Tạo mã giả từ khóa (một ảnh: băm khóa sang seed; tập dữ liệu: gán ảnh giả từ kho sinh sẵn). & \texttt{protect\_\allowbreak{}face.py} (\texttt{\_\allowbreak{}key\_\allowbreak{}to\_\allowbreak{}seed}); \texttt{create\_\allowbreak{}fake\_\allowbreak{}dataset.py}; \texttt{pair\_\allowbreak{}unique.py} & Mục~3.3; Alg.~1 (B2) \\
+3. Trộn tầng $\mathcal{W}^+$ ($\mathbf{M}_{\text{naive}}$) & Thay các tầng định danh ($3\text{--}7$) bằng mã giả, giữ nguyên và đóng băng các tầng còn lại. & \texttt{lib/\allowbreak{}latent\_\allowbreak{}code.py} (\texttt{LatentCode.\allowbreak{}forward}) & Mục~3.3, CT~(1); Alg.~1 (B3) \\
+4. Tăng cường biến thể & Sinh biến thể ảnh (lật, xoay, đổi màu, cắt) và mã hóa e4e khi danh tính chỉ có một ảnh. & \texttt{lib/\allowbreak{}augmentations.py} (\texttt{ImageAugmenter.\allowbreak{}\_\_call\_\_}) & Mục~3.4.2; Alg.~1 (B4) \\
+5a. Ba hàm mất mát & $\mathcal{L}_{\text{anon}}$ đẩy ArcFace xa ảnh gốc; $\mathcal{L}_{\text{idp}}$ gom L2 biến thể cùng khóa; $\mathcal{L}_{\text{attr}}$ giữ thuộc tính FaRL (L1). & \texttt{lib/\allowbreak{}id\_\allowbreak{}loss.py}, \texttt{cons\_\allowbreak{}loss.py}, \texttt{attr\_\allowbreak{}loss.py} & Mục~3.4.1--3.4.3, CT~(2)--(4); Alg.~1 (B5b) \\
+5b. Vòng lặp tối ưu đa mục tiêu & Cập nhật tầng định danh bằng Adam và \texttt{MultiStepLR} cực tiểu hóa tổng ba hàm mất mát. & \texttt{anonymize.py} (\texttt{main}); \texttt{protect\_\allowbreak{}face.py} (\texttt{main}) & Mục~3.5, CT~(5); Alg.~1 (B5c--d) \\
+6. Giải mã StyleGAN2 ($\mathbf{D}$) \& xuất ảnh & Giải mã mã tiềm ẩn qua StyleGAN2-FFHQ \cite{karras2020stylegan2} (đóng băng), chuẩn hóa và lưu ảnh bảo vệ cùng mã latent. & \texttt{models/\allowbreak{}load\_\allowbreak{}generator.py}; \texttt{lib/\allowbreak{}auxiliary.py} (\texttt{tensor2image}) & Mục~3.3, 3.5; Alg.~1 (B5a, 6) \\
+7. Đánh giá \& tính độ đo & So khớp hộp đen trên các mô hình FR và tính PSR, EER, AUC, $D_{\leftrightarrow}^{\text{sys}}$, FID. & Không có trong \texttt{Source/\allowbreak{}} (nhóm tự cài đặt) & Mục~4, 4.1 \\
+\end{longtable}
+}
+
