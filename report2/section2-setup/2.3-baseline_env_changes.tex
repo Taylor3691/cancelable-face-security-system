@@ -2,30 +2,28 @@
 \subsection{Baseline và môi trường chạy dự kiến}
 \label{sec:baseline_env_changes}
 
-\subsubsection*{Phương pháp baseline so sánh}
-Nhóm dùng hai mốc đối chiếu:
-\begin{itemize}\setlength{\itemsep}{2pt}\setlength{\parskip}{0pt}
-    \item \textbf{Ảnh gốc chưa bảo vệ:} cho biết mức EER, AUC và $D_{\leftrightarrow}^{\text{sys}}$ khi không có bảo vệ, từ đó thấy việc bảo vệ làm thay đổi khả năng nhận dạng bao nhiêu.
-    \item \textbf{CanFG} \cite{wang2024canfg}: được chọn làm baseline chính vì là phương pháp CFB tiên tiến (SOTA) trước đó được bài báo đối chiếu trực tiếp và mang lại hiệu năng nhận dạng rất tốt, nhưng lại không bảo đảm đầy đủ các tiêu chuẩn ISO/IEC 24745 \cite{iso24745} (khả năng ẩn danh yếu, dễ bị liên kết chéo giữa các khóa và phải huấn luyện lại mô hình khi đổi khóa).
+\noindent\textbf{Baseline so sánh:}
+\begin{itemize}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+    \item \textbf{Ảnh gốc chưa bảo vệ:} Đo EER, AUC, $D_{\leftrightarrow}^{\text{sys}}$ cơ sở để lượng hóa ảnh hưởng của bảo vệ lên nhận dạng.
+    \item \textbf{CanFG} \cite{wang2024canfg}: Baseline CFB tiên tiến được bài báo đối chiếu; nhận dạng tốt nhưng chưa đạt đủ ISO/IEC 24745 \cite{iso24745} (ẩn danh yếu, dễ liên kết chéo, phải huấn luyện lại khi đổi khóa).
 \end{itemize}
 
-\subsubsection*{Môi trường chạy dự kiến và cố định ngẫu nhiên}
+\noindent\textbf{Thay đổi so với bài báo gốc:} (1) bỏ đánh giá qua Face++ API có phí, thay bằng phân tích ablation và độ trễ/VRAM; (2) tách tập test VGGFace2 thành \textit{Val}/\textit{Test} không trùng danh tính để cố định ngưỡng $\tau$; (3) bổ sung phiên bản suy luận nhanh (dừng sớm, cắt giảm \texttt{\_pivot\_tune}).
+
 \begin{table}[H]
 \centering
-\caption[Môi trường chạy dự kiến và random seed]{Môi trường chạy dự kiến (Google Colab T4 cho cả FaceAnonyMixer và CanFG) và cấu hình random seed đã cố định.}
+\caption[Môi trường chạy dự kiến và random seed]{Môi trường chạy dự kiến (Google Colab T4 cho FaceAnonyMixer, CanFG) và cấu hình random seed.}
 \label{tab:environment}
 \begin{spacing}{1.0}
 \footnotesize
 \setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}P{3.0cm}P{12.0cm}@{}}
+\begin{tabular}{@{}P{2.8cm}P{12.2cm}@{}}
 \toprule
 \textbf{Mục} & \textbf{Giá trị} \\
 \midrule
-GPU dự kiến & NVIDIA T4 15~GB trên Google Colab (áp dụng chung cho cả FaceAnonyMixer và CanFG) \\
-\addlinespace[2pt]
+GPU dự kiến & NVIDIA T4 15~GB trên Google Colab (dùng chung cho FaceAnonyMixer và CanFG) \\
 Phần mềm & Python 3.13.18, PyTorch 2.14.1 (CUDA 13.0), \texttt{face-alignment} 1.5.0, \texttt{pytorch-fid} 0.3.0, \texttt{lpips} 0.1.4, \texttt{facenet-pytorch} 2.6.0 \\
-\addlinespace[2pt]
-Random seed & 42 cho kho khuôn mặt giả, tối ưu latent, chọn ảnh và lấy mẫu tập ngưỡng; năm khóa dùng seed 42--46. CanFG dùng seed 85 theo mã gốc \\
+Random seed & 42 cho kho khuôn mặt giả, tối ưu latent, chọn ảnh và tập ngưỡng; năm khóa dùng seed 42--46. CanFG dùng seed 85 theo mã gốc \\
 \bottomrule
 \end{tabular}
 \end{spacing}

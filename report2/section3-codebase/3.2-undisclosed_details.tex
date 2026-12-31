@@ -2,12 +2,11 @@
 \subsection{Các chi tiết cài đặt bài báo không nêu và lý do thiết kế}
 \label{sec:undisclosed_details}
 
-Tác giả không giải thích các lựa chọn dưới đây; phần lý do là suy luận kỹ thuật của nhóm từ mã nguồn.
-
-\begin{itemize}\setlength{\itemsep}{3pt}\setlength{\parskip}{0pt}
-    \item \textbf{Bộ căn chỉnh khuôn mặt (SFD thay vì MTCNN):} e4e và StyleGAN2-FFHQ được huấn luyện trên ảnh căn theo khung FFHQ (tính từ vị trí mắt và miệng). Căn đúng khung này giúp latent nghịch đảo chính xác hơn. MTCNN trong bài báo nhiều khả năng chỉ dùng ở khâu đánh giá với các mô hình FR.
-    \item \textbf{Tinh chỉnh latent 150 bước sau e4e:} e4e ưu tiên khả năng chỉnh sửa hơn độ trung thực tái tạo. Tối ưu thêm bằng LPIPS và MSE giúp các tầng được giữ lại (0--2 và 8--17) mang đúng tư thế, màu sắc và nền của ảnh gốc. Tên hàm là \texttt{\_\allowbreak{}pivot\_\allowbreak{}tune} nhưng hàm \emph{không} tinh chỉnh trọng số bộ sinh như phương pháp Pivot Tuning gốc.
-    \item \textbf{Đóng băng tầng $0\text{--}2$ và $8\text{--}17$ trong $\mathcal{W}^+$:} bài báo cập nhật toàn bộ $\mathbf{z}_p$, còn mã chỉ tối ưu tầng 3--7. Cách này giữ cố định tư thế và chi tiết ảnh gốc, đồng thời thu nhỏ không gian tìm kiếm từ $18{\times}512$ xuống $5{\times}512$.
-    \item \textbf{Trọng số hàm mất mát và lịch trình tốc độ học (\texttt{MultiStepLR}):} Công thức~(5) gán $\lambda_2$ cho $\mathcal{L}_{\text{idp}}$, nhưng phần cài đặt của bài báo lại gán $\lambda_2{=}0{,}15$ cho thuộc tính. Mã đặt tên trọng số theo nghĩa, khớp với phần cài đặt. Mã còn giảm tốc độ học $\times 0{,}8$ ở 75\% và 90\% số bước để mã ẩn hội tụ ổn định.
-    \item \textbf{Chi tiết tính ba hàm mất mát:} Ảnh $256{\times}256$ được cắt vùng mặt \texttt{[35:223, 32:220]} rồi đưa về $112{\times}112$ trước ArcFace theo quy ước e4e; $\mathcal{L}_{\text{attr}}$ dùng toàn bộ 197 token ViT để giữ thông tin không gian (tư thế, biểu cảm); $\mathcal{L}_{\text{idp}}$ chia cho $N(N{-}1)/2$ (gấp 2 lần Công thức~(3), tương đương nhân đôi $\lambda_{\text{cons}}$, không đổi hướng tối ưu); còn $\mathcal{L}_{\text{anon}}$ và $\mathcal{L}_{\text{attr}}$ được cộng gộp qua các ảnh thay vì lấy trung bình.
+Tác giả không giải thích các lựa chọn sau (lý do là suy luận kỹ thuật của nhóm từ mã nguồn):
+\begin{itemize}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+    \item \textbf{SFD thay vì MTCNN:} e4e và StyleGAN2-FFHQ huấn luyện trên ảnh căn khung FFHQ (mắt, miệng) giúp nghịch đảo latent chính xác hơn; MTCNN trong bài báo có lẽ chỉ dùng ở khâu đánh giá FR.
+    \item \textbf{Tinh chỉnh latent 150 bước sau e4e:} e4e ưu tiên khả năng chỉnh sửa hơn độ trung thực, nên tối ưu thêm LPIPS+MSE giúp các tầng giữ lại ($0\text{--}2, 8\text{--}17$) bám sát ảnh gốc. Hàm \texttt{\_\allowbreak{}pivot\_\allowbreak{}tune} chỉ chỉnh latent, \emph{không} chỉnh trọng số bộ sinh.
+    \item \textbf{Đóng băng tầng $0\text{--}2$ và $8\text{--}17$:} Khác bài báo cập nhật toàn bộ $\mathbf{z}_p$, mã chỉ tối ưu tầng $3\text{--}7$ để giữ tư thế/chi tiết gốc và thu gọn không gian tìm kiếm từ $18{\times}512$ còn $5{\times}512$.
+    \item \textbf{Trọng số hàm mất mát \& \texttt{MultiStepLR}:} CT~(5) gán $\lambda_2$ cho $\mathcal{L}_{\text{idp}}$, nhưng phần cài đặt bài báo gán $\lambda_2{=}0{,}15$ cho thuộc tính; mã đặt tên theo nghĩa khớp phần cài đặt và giảm tốc độ học $\times 0{,}8$ tại 75\% và 90\% số bước.
+    \item \textbf{Chi tiết ba hàm mất mát:} Ảnh $256{\times}256$ cắt \texttt{[35:223, 32:220]} về $112{\times}112$ trước ArcFace; $\mathcal{L}_{\text{attr}}$ dùng đủ 197 token ViT; $\mathcal{L}_{\text{idp}}$ chia $N(N{-}1)/2$ (tương đương nhân đôi $\lambda_{\text{cons}}$); $\mathcal{L}_{\text{anon}}, \mathcal{L}_{\text{attr}}$ cộng gộp qua ảnh thay vì lấy trung bình.
 \end{itemize}

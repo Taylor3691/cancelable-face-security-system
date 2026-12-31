@@ -19,30 +19,14 @@
 \endhead
 \bottomrule
 \endfoot
-0. Tiền xử lý \& căn chỉnh & Phát hiện điểm mốc khuôn mặt (SFD), căn chỉnh theo khung FFHQ; nếu không thấy mặt thì cắt giữa ảnh. & \texttt{lib/\allowbreak{}aligner.py} (\texttt{FaceAligner.\allowbreak{}align\_\allowbreak{}face}, \texttt{\_\allowbreak{}ffhq\_\allowbreak{}quad\_\allowbreak{}from\_\allowbreak{}68}, \texttt{\_\allowbreak{}warp}, \texttt{\_\allowbreak{}centre\_\allowbreak{}crop}) & Mục~4 (bài báo nêu MTCNN) \\
-\addlinespace[2.5pt]
-1a. Nghịch đảo GAN ($\mathbf{E}$) & Chiếu ảnh khuôn mặt thật sang mã tiềm ẩn trong $\mathcal{W}^+$ bằng bộ mã hóa e4e \cite{tov2021e4e}. & \texttt{invert.py} (\texttt{\_\allowbreak{}build\_\allowbreak{}e4e}, \texttt{\_\allowbreak{}get\_\allowbreak{}latents}); \texttt{models/\allowbreak{}psp.py} (\texttt{pSp}) & Mục~3.3; Alg.~1 (Bước~1) \\
-\addlinespace[2.5pt]
-1b. Tinh chỉnh latent sau e4e & Tối ưu tiếp mã tiềm ẩn bằng LPIPS và MSE để tăng độ trung thực tái tạo ảnh gốc. & \texttt{invert.py} (\texttt{\_\allowbreak{}pivot\_\allowbreak{}tune}) & Không rõ \\
-\addlinespace[2.5pt]
-2. Ánh xạ khóa ($\mathbf{S}$) & Tạo mã giả lập từ khóa (luồng một ảnh: ánh xạ khóa sang seed rồi lấy mẫu; luồng bộ dữ liệu: gán mỗi người một ảnh giả từ kho sinh sẵn). & \texttt{protect\_\allowbreak{}face.py} (\texttt{\_\allowbreak{}key\_\allowbreak{}to\_\allowbreak{}seed}); \texttt{create\_\allowbreak{}fake\_\allowbreak{}dataset.py} (\texttt{main}); \texttt{pair\_\allowbreak{}unique.py} (\texttt{main}); \texttt{models/\allowbreak{}genforce/\allowbreak{}models.py} (\texttt{get\_\allowbreak{}w}) & Mục~3.3; Alg.~1 (Bước~2) \\
-\addlinespace[2.5pt]
-3. Trộn tầng $\mathcal{W}^+$ ($\mathbf{M}_{\text{naive}}$) & Thay các tầng định danh của mã thật bằng mã giả, giữ nguyên và đóng băng các tầng còn lại. & \texttt{lib/\allowbreak{}latent\_\allowbreak{}code.py} (\texttt{LatentCode.\allowbreak{}\_\_init\_\_}, \texttt{forward}) & Mục~3.3, CT~(1); Alg.~1 (Bước~3) \\
-\addlinespace[2.5pt]
-4. Tăng cường biến thể & Sinh các biến thể ảnh (lật, xoay, đổi màu, cắt) và mã hóa bằng e4e khi danh tính chỉ có một ảnh. & \texttt{lib/\allowbreak{}augmentations.py} (\texttt{ImageAugmenter.\allowbreak{}\_\_call\_\_}, \texttt{\_\allowbreak{}augment\_\allowbreak{}one}) & Mục~3.4.2; Alg.~1 (Bước~4) \\
-\addlinespace[2.5pt]
-5a. Giải mã ảnh trung gian ($\mathbf{D}$) & Tái tạo ảnh khuôn mặt từ mã tiềm ẩn qua bộ sinh StyleGAN2-FFHQ \cite{karras2020stylegan2} (đóng băng trọng số). & \texttt{models/\allowbreak{}load\_\allowbreak{}generator.py} (\texttt{load\_\allowbreak{}generator}); \texttt{models/\allowbreak{}genforce/\allowbreak{}models.py} (\texttt{\_\allowbreak{}GenForceStyleGAN2}) & Mục~3.3; Alg.~1 (Bước~5a, 6) \\
-\addlinespace[2.5pt]
-5b. Mất mát ẩn danh ($\mathcal{L}_{\text{anon}}$) & Đẩy đặc trưng ArcFace \cite{deng2019arcface} của ảnh bảo vệ tách xa (trực giao) so với ảnh gốc. & \texttt{lib/\allowbreak{}id\_\allowbreak{}loss.py} (\texttt{IDLoss.\allowbreak{}forward}, \texttt{extract\_\allowbreak{}feats}) & Mục~3.4.1, CT~(2); Alg.~1 (Bước~5b) \\
-\addlinespace[2.5pt]
-5c. Mất mát danh tính ($\mathcal{L}_{\text{idp}}$) & Gom chặt khoảng cách L2 giữa các ảnh bảo vệ của cùng một người dưới cùng khóa. & \texttt{lib/\allowbreak{}cons\_\allowbreak{}loss.py} (\texttt{ConsistencyLoss.\allowbreak{}forward}) & Mục~3.4.2, CT~(3); Alg.~1 (Bước~5b) \\
-\addlinespace[2.5pt]
-5d. Mất mát thuộc tính ($\mathcal{L}_{\text{attr}}$) & Giữ thuộc tính phi danh tính (tư thế, biểu cảm, ánh sáng) bằng chuẩn L1 trên đặc trưng FaRL \cite{zheng2022farl}. & \texttt{lib/\allowbreak{}attr\_\allowbreak{}loss.py} (\texttt{AttrLoss.\allowbreak{}forward}, \texttt{\_\allowbreak{}extract\_\allowbreak{}visual}) & Mục~3.4.3, CT~(4); Alg.~1 (Bước~5b) \\
-\addlinespace[2.5pt]
-5e. Vòng lặp tối ưu đa mục tiêu & Cập nhật các tầng định danh bằng Adam và \texttt{MultiStepLR} nhằm cực tiểu hóa tổng ba hàm mất mát. & \texttt{anonymize.py} (\texttt{main}, \texttt{\_\allowbreak{}build\_\allowbreak{}optimizer}); \texttt{protect\_\allowbreak{}face.py} (\texttt{main}) & Mục~3.5, CT~(5); Mục~4; Alg.~1 (Bước~5c--d) \\
-\addlinespace[2.5pt]
-6. Xuất ảnh bảo vệ đầu ra & Giải mã mã tiềm ẩn tối ưu qua StyleGAN2, chuẩn hóa giá trị ảnh và lưu ảnh bảo vệ cùng mã tiềm ẩn. & \texttt{lib/\allowbreak{}auxiliary.py} (\texttt{tensor2image}); \texttt{anonymize.py} (\texttt{main}); \texttt{protect\_\allowbreak{}face.py} (\texttt{main}) & Mục~3.5; Alg.~1 (Bước~6) \\
-\addlinespace[2.5pt]
+0. Tiền xử lý \& căn chỉnh & Phát hiện điểm mốc (SFD), căn chỉnh khung FFHQ; cắt giữa nếu không thấy mặt. & \texttt{lib/\allowbreak{}aligner.py} (\texttt{FaceAligner.\allowbreak{}align\_\allowbreak{}face}) & Mục~4 (bài báo nêu MTCNN) \\
+1. Nghịch đảo GAN ($\mathbf{E}$) \& tinh chỉnh & Chiếu ảnh thật sang $\mathcal{W}^+$ bằng e4e \cite{tov2021e4e}, rồi tinh chỉnh thêm bằng LPIPS+MSE để tăng độ trung thực. & \texttt{invert.py} (\texttt{\_\allowbreak{}get\_\allowbreak{}latents}, \texttt{\_\allowbreak{}pivot\_\allowbreak{}tune}); \texttt{models/\allowbreak{}psp.py} (\texttt{pSp}) & Mục~3.3; Alg.~1 (B1); tinh chỉnh không rõ \\
+2. Ánh xạ khóa ($\mathbf{S}$) & Tạo mã giả từ khóa (một ảnh: băm khóa sang seed; tập dữ liệu: gán ảnh giả từ kho sinh sẵn). & \texttt{protect\_\allowbreak{}face.py} (\texttt{\_\allowbreak{}key\_\allowbreak{}to\_\allowbreak{}seed}); \texttt{create\_\allowbreak{}fake\_\allowbreak{}dataset.py}; \texttt{pair\_\allowbreak{}unique.py} & Mục~3.3; Alg.~1 (B2) \\
+3. Trộn tầng $\mathcal{W}^+$ ($\mathbf{M}_{\text{naive}}$) & Thay các tầng định danh ($3\text{--}7$) bằng mã giả, giữ nguyên và đóng băng các tầng còn lại. & \texttt{lib/\allowbreak{}latent\_\allowbreak{}code.py} (\texttt{LatentCode.\allowbreak{}forward}) & Mục~3.3, CT~(1); Alg.~1 (B3) \\
+4. Tăng cường biến thể & Sinh biến thể ảnh (lật, xoay, đổi màu, cắt) và mã hóa e4e khi danh tính chỉ có một ảnh. & \texttt{lib/\allowbreak{}augmentations.py} (\texttt{ImageAugmenter.\allowbreak{}\_\_call\_\_}) & Mục~3.4.2; Alg.~1 (B4) \\
+5a. Ba hàm mất mát & $\mathcal{L}_{\text{anon}}$ đẩy ArcFace xa ảnh gốc; $\mathcal{L}_{\text{idp}}$ gom L2 biến thể cùng khóa; $\mathcal{L}_{\text{attr}}$ giữ thuộc tính FaRL (L1). & \texttt{lib/\allowbreak{}id\_\allowbreak{}loss.py}, \texttt{cons\_\allowbreak{}loss.py}, \texttt{attr\_\allowbreak{}loss.py} & Mục~3.4.1--3.4.3, CT~(2)--(4); Alg.~1 (B5b) \\
+5b. Vòng lặp tối ưu đa mục tiêu & Cập nhật tầng định danh bằng Adam và \texttt{MultiStepLR} cực tiểu hóa tổng ba hàm mất mát. & \texttt{anonymize.py} (\texttt{main}); \texttt{protect\_\allowbreak{}face.py} (\texttt{main}) & Mục~3.5, CT~(5); Alg.~1 (B5c--d) \\
+6. Giải mã StyleGAN2 ($\mathbf{D}$) \& xuất ảnh & Giải mã mã tiềm ẩn qua StyleGAN2-FFHQ \cite{karras2020stylegan2} (đóng băng), chuẩn hóa và lưu ảnh bảo vệ cùng mã latent. & \texttt{models/\allowbreak{}load\_\allowbreak{}generator.py}; \texttt{lib/\allowbreak{}auxiliary.py} (\texttt{tensor2image}) & Mục~3.3, 3.5; Alg.~1 (B5a, 6) \\
 7. Đánh giá \& tính độ đo & So khớp hộp đen trên các mô hình FR và tính PSR, EER, AUC, $D_{\leftrightarrow}^{\text{sys}}$, FID. & Không có trong \texttt{Source/\allowbreak{}} (nhóm tự cài đặt) & Mục~4, 4.1 \\
 \end{longtable}
 }
