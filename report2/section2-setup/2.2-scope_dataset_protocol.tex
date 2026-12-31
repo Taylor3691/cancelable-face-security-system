@@ -16,14 +16,14 @@ Thực nghiệm sử dụng hai bộ dữ liệu khuôn mặt chuẩn theo bài 
 \caption[Thống kê mô tả hai bộ dữ liệu CelebA-HQ và VGGFace2]{Thống kê mô tả, nguồn gốc và giấy phép của hai bộ dữ liệu sử dụng.}
 \label{tab:datasets}
 \begin{spacing}{1.08}
-\small
-\setlength{\tabcolsep}{7pt}
-\begin{tabular}{@{}lllrr@{}}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lllrrl@{}}
 \toprule
-\textbf{Bộ dữ liệu} & \textbf{Nguồn gốc} & \textbf{Giấy phép} & \textbf{Đối tượng} & \textbf{Số mẫu} \\
+\textbf{Bộ dữ liệu} & \textbf{Nguồn gốc} & \textbf{Giấy phép} & \textbf{Đối tượng} & \textbf{Tổng mẫu} & \textbf{Tập test bài báo} \\
 \midrule
-\textbf{CelebA-HQ} \cite{karras2017celebahq} & NVIDIA & Công khai cho nghiên cứu & 6.217 & 30.000 \\
-\textbf{VGGFace2} \cite{cao2018vggface2} & ĐH Oxford (VGG) & Công khai cho nghiên cứu & 9.131 & 3.311.286 \\
+\textbf{CelebA-HQ} \cite{karras2017celebahq} & NVIDIA & Nghiên cứu phi TM & 6.217 & 30.000 & 307 người / 1.215 ảnh \\
+\textbf{VGGFace2} \cite{cao2018vggface2} & ĐH Oxford & Nghiên cứu (nội bộ) & 9.131 & 3.311.286 & 1.500 ảnh (300$\times$5) \\
 \bottomrule
 \end{tabular}
 \end{spacing}
@@ -41,11 +41,11 @@ Do bài báo gốc không công bố tập hiệu chỉnh ngưỡng riêng và m
 \caption[Quy mô chia tập Val/Test và số cặp genuine/impostor dự kiến]{Quy mô chia tập không trùng đối tượng (\texttt{seed = 42}) và số cặp so khớp \textit{genuine}/\textit{impostor} dự kiến trước khi loại ảnh lỗi.}
 \label{tab:protocol_splits}
 \begin{spacing}{1.08}
-\small
-\setlength{\tabcolsep}{6pt}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
 \begin{tabular}{@{}lcccc@{}}
 \toprule
-\multirow{2}{*}{\textbf{Bộ dữ liệu}} & \multicolumn{2}{c}{\textbf{Tập hiệu chỉnh (Val)}} & \multicolumn{2}{c}{\textbf{Tập kiểm thử (Test)}} \\
+\multirow{2}{*}{\textbf{Bộ dữ liệu}} & \multicolumn{2}{c}{\textbf{Tập hiệu chỉnh ngưỡng (Val)}} & \multicolumn{2}{c}{\textbf{Tập kiểm thử (Test --- khớp bài báo)}} \\
 \cmidrule(lr){2-3}\cmidrule(lr){4-5}
  & Người / Ảnh & Genuine / Impostor & Người / Ảnh & Genuine / Impostor \\
 \midrule
