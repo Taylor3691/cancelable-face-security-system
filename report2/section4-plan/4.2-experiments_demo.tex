@@ -11,8 +11,8 @@
 \end{enumerate}
 
 \noindent\textbf{Kịch bản video demo (5--10 phút, $\ge 1080\text{p}$, tiếng Việt, đúng commit nộp bài):}
-\begin{itemize}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+\begin{itemize}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\topsep}{2pt}
     \item \textbf{Quy trình \& kết quả ($\approx$5{,}5 phút):} Hiện commit Git, kiểm tra GPU/cài đặt (\texttt{README.md}); chạy sinh ảnh và đánh giá (tua nhanh đoạn lặp có ghi thời gian bỏ qua); xuất JSON, ROC/DET, $D_{\leftrightarrow}^{\text{sys}}$ đối chiếu báo cáo và bản tối ưu nhanh.
     \item \textbf{Demo đăng ký \& xác thực ($\approx$2{,}5 phút):} Minh họa cặp \textit{genuine} (cùng khóa $\rightarrow$ khớp), \textit{impostor}/khác khóa ($\rightarrow$ từ chối) và một ca sai (MobileFaceNet hoặc góc nghiêng) kèm giải thích.
-    \item \textbf{Bảo vệ dữ liệu sinh trắc:} Chỉ dùng ảnh công khai cho học tập, không dùng ảnh cá nhân chưa đồng ý, chỉ chia sẻ riêng cho giảng viên/TA qua Drive/OneDrive.
+    \item \textbf{Làm mờ \& bảo vệ dữ liệu sinh trắc:} Chỉ dùng ảnh công khai; làm mờ (\textit{Gaussian blur}) thông tin cá nhân/đường dẫn nhạy cảm và vùng mắt ảnh gốc khi không cần đối chiếu trực tiếp (ảnh đầu ra đã ẩn danh); chỉ chia sẻ riêng cho giảng viên/TA.
 \end{itemize}
