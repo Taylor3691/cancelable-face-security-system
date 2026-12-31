@@ -4,8 +4,8 @@ Chạy lại các thực nghiệm E1–E11 của bài *FaceAnonyMixer: Cancelabl
 (M. T. Alam, F. Shamshad, F. Karray, K. Nandakumar, IJCB 2025, [arXiv:2508.05636](https://arxiv.org/abs/2508.05636)).
 Danh sách và lý do gom nhóm thực nghiệm nằm ở [`experiment_plan.md`](experiment_plan.md).
 
-**Trạng thái: đã chạy xong subset cả năm notebook (28–29/12/2026), chưa chạy full.** Số liệu và nhận xét:
-[`results_subset.md`](results_subset.md).
+**Trạng thái: đã chạy xong subset cả năm notebook (28–29/12/2026); bản full đã có E1, E3, E4 (30–31/12/2026).** Số liệu và
+nhận xét: [`results_subset.md`](results_subset.md), [`results_full.md`](results_full.md).
 
 | Notebook | Nội dung | Cần chạy trước |
 |---|---|---|
@@ -55,7 +55,7 @@ Trên subset, notebook 00 chạy cả hai và hiển thị ảnh tái tạo cạ
 | Hết VRAM khi bảo vệ | Dừng và báo nhóm. Không tự giảm số ảnh hay độ phân giải, vì sẽ khác phương pháp của bài. |
 | Hơn 5% ảnh không phát hiện được mặt | Các ảnh đó chỉ được cắt giữa. Kiểm tra `face-alignment`, xóa thư mục được nêu trong thông báo rồi chạy lại. |
 | `Provenance mismatch` hoặc `missing provenance file` | Thư mục được tạo với seed, khóa hoặc latent khác. Xem nội dung trước, rồi mới xóa đúng thư mục được nêu. |
-| Cache embedding `mismatch` | Ảnh hoặc trọng số đã đổi. Xóa đúng file `.npz` được nêu trong `experiments/results/embeddings/`. |
+| Cache embedding `mismatch` | Ảnh hoặc trọng số đã đổi. Xóa đúng file `.npz` được nêu trong `experiments/results/embeddings/`. Lỗi này xảy ra ở notebook 01 khi chuyển từ subset sang full trên cùng `DRIVE_ROOT`: tập ngưỡng trùng tên nhưng ảnh đã được căn chỉnh lại. Khi đó chuyển các file `*-threshold-aligned-*.npz` sang thư mục khác. |
 
 **Nếu xóa và tạo lại `experiments/<hash>`, phải xóa cả thư mục tương ứng trong `<out_dir>/latent_replacement/`**
 (ở đây là `experiments/attack/latent_replacement/`). `latent_replacement` nhận latent đã lưu theo *đường dẫn* ảnh bảo vệ,
@@ -81,7 +81,8 @@ Dữ liệu thô giải nén ở ổ cục bộ của Colab và mất khi ngắt
 
 | Mục | Giá trị |
 |---|---|
-| GPU (subset) | A100-SXM4-40GB |
+| GPU (subset) | A100-SXM4-40GB cho notebook 00–02; L4 cho 03–04 |
+| GPU (full, notebook 00–01) | A100-SXM4-40GB |
 | Trên Colab | Python 3.13.18, PyTorch 2.14.1+cu130, CUDA 13.0 |
 | `pytorch-fid` | 0.3.0 |
 | `face-alignment` | 1.5.0 |
@@ -149,15 +150,15 @@ Giả định của nhóm ở chỗ bài báo không nêu:
 
 Số của bài báo nằm trong bảng của từng notebook, ở cột "Bài báo". Không điền số vào đây khi chưa có file JSON tương ứng.
 
-Tóm tắt; bảng đầy đủ ở [`results_subset.md`](results_subset.md). Subset chỉ xác nhận notebook chạy được.
+Tóm tắt; bảng đầy đủ ở [`results_subset.md`](results_subset.md) và [`results_full.md`](results_full.md). Subset chỉ xác nhận notebook chạy được.
 
 | Thực nghiệm | Subset | Full |
 |---|---|---|
 | Giây mỗi lượt, VRAM đỉnh (A100, 6 ảnh) | 0,22 giây; 11,8 GB | – |
-| E1 – PSR, Tab. 1 | 100% ở mọi ô | Chưa chạy |
+| E1 – PSR, Tab. 1 | 100% ở mọi ô | Trung bình 99,88 / 100 / 100% |
 | E2 – Face++, Tab. 3 | Không chạy | Không chạy |
-| E3 – EER, Tab. 5 | Khóa riêng: CelebA-HQ 0%, VGGFace2 0,5–2,6%. Khóa chung: 5,5–7,3%, 3,0–9,0% | Chưa chạy |
-| E4 – FID | 96,06 và 192,84 | Chưa chạy |
+| E3 – EER, Tab. 5 | Khóa riêng: CelebA-HQ 0%, VGGFace2 0,5–2,6%. Khóa chung: 5,5–7,3%, 3,0–9,0% | Khóa riêng: CelebA-HQ 0,1–0,6%, VGGFace2 0,5–2,0%. Khóa chung: chưa chạy |
+| E4 – FID | 96,06 và 192,84 | 56,52 và 99,76 |
 | E5 – PSR giữa hai khóa, Tab. 2 | Trung bình 52,09 / 69,78 / 83,76% | Chưa chạy |
 | E6 – D_sys, Fig. 5 | CelebA-HQ 0,44–0,57; VGGFace2 0,26–0,34 | Chưa chạy |
 | E7 – 5 khóa, Tab. 6 | 100% cả 5 khóa | Không có trong kế hoạch |
@@ -171,7 +172,7 @@ Tóm tắt; bảng đầy đủ ở [`results_subset.md`](results_subset.md). Su
 
 - Mã sinh ảnh trong `Source/` (trừ `Source/utils/`) lấy từ mã nguồn của tác giả,
   [talha-alam/faceanonymixer](https://github.com/talha-alam/faceanonymixer), giấy phép MIT.
-- `Source/utils/`, `tests/` và các notebook do nhóm bổ sung, **viết với sự hỗ trợ của công cụ AI** (Claude)
-  theo `docs/orca_spec.md`. Thành viên nhóm chịu trách nhiệm đọc hiểu, chạy và kiểm tra kết quả.
+- `Source/utils/`, `tests/` và các notebook do nhóm bổ sung, **viết với sự hỗ trợ của công cụ AI** (Claude).
+  Thành viên nhóm chịu trách nhiệm đọc hiểu, chạy và kiểm tra kết quả.
 - Số liệu "bài báo" được chép từ PDF. Test kiểm tra trung bình của Tab. 1, 2, 6 và Std của Tab. 6 khớp với số in trong bài.
 - Không đưa ảnh khuôn mặt, dataset, trọng số hay token lên GitHub.

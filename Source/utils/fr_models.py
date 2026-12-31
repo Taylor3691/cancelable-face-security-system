@@ -961,7 +961,7 @@ def _load_embedding_cache(
     }
 
 
-# ── Public API (docs/orca_spec.md §4.2) ───────────────────────────────────────
+# ── Public API ───────────────────────────────────────
 
 def download_fr_weights(weights_dir: str = DEFAULT_WEIGHTS_DIR) -> dict:
     """Download pretrained weights for all 4 FR models and verify/compute SHA-256.
@@ -987,7 +987,7 @@ def download_fr_weights(weights_dir: str = DEFAULT_WEIGHTS_DIR) -> dict:
         and ``reuses_arcface_loss_weights`` (bool).
 
     Ref:
-        ``docs/orca_spec.md`` §4.2 and §5 (T4); FaceAnonyMixer Sec. 4.
+        FaceAnonyMixer Sec. 4.
     """
     os.makedirs(weights_dir, exist_ok=True)
     results: dict[str, dict[str, Any]] = {}
@@ -1118,7 +1118,7 @@ def embed_folder(
           and center-crop fallback was used.
 
     Ref:
-        ``docs/orca_spec.md`` §4.1–4.2 and §5 (T4); FaceAnonyMixer Sec. 4.
+        FaceAnonyMixer Sec. 4.
     """
     _validate_model_name(model)
     if batch_size <= 0:

@@ -111,3 +111,36 @@ Rủi ro bộ nhớ: `anonymize.py` tối ưu đồng thời mọi ảnh của m
 3. Chạy subset notebook 01 đến 04.
 4. Chốt phạm vi full theo tốc độ đo được, ưu tiên E1, rồi E5, E8, E11.
 5. Viết README môi trường và kết quả.
+
+## Phụ lục A. Bẫy trong mã gốc
+
+Các mã B1–B10 dưới đây được dùng trong docstring của `Source/utils/`.
+
+| # | Bẫy | Cách xử lý bắt buộc |
+|---|---|---|
+| B1 | `pair_unique.py` ghi cùng tên map dù đổi `--seed`. `anon_exp_dir` băm theo tham số, không theo nội dung map. Khóa 2 trùng thư mục khóa 1, mọi ảnh bị bỏ qua, không báo lỗi. | Tên map chứa mode và seed khóa. Map phải nằm **trong** thư mục fake pool, vì code lấy `dirname(map)` làm gốc pool. |
+| B2 | `invert.py` ghi vào `datasets/inv_pivot/<dataset>/` và bỏ qua latent đã có. Đổi số bước hoặc đổi ảnh vẫn nhận latent cũ. | Mỗi cấu hình dùng một **tên biến thể dataset** riêng. |
+| B3 | `anonymize.py` đọc lại ảnh trong dataset root chứ không dùng ảnh đã căn chỉnh của `invert.py`; ArcFace lại cắt vùng mặt cố định. VGGFace2 vì vậy bị lệch. | Sau inversion, dựng root mới từ `aligned/<stem>_aligned.jpg`, rồi trỏ biến thể sang root đó. Không căn chỉnh hai lần. Chỉ đăng ký biến thể sau khi inversion xong, không bao giờ trỏ nó vào ảnh thô. **Ngoại lệ E11:** `invert.py` luôn căn chỉnh, nên không dùng nó cho ảnh đã bảo vệ; `latent_replacement` đưa thẳng ảnh vào encoder e4e. |
+| B4 | `create_fake_dataset.py` xóa thư mục output nếu đã có, kéo theo cả các map bên trong. | Kiểm tra pool trước; đã đủ thì không gọi lại. |
+| B5 | `create_fake_dataset.py` và `anonymize.py` không cố định seed. | Gọi `set_seed` ngay trước mỗi lần chạy. |
+| B6 | `anonymize.py` bỏ qua từng ảnh đã có latent. Nếu ngắt giữa lúc lưu một người, lần sau chỉ tối ưu ảnh còn thiếu, L_idp sai nhóm. | Trước khi chạy tiếp, xóa output của người nào chưa đủ ảnh. |
+| B7 | `anonymize.py` và `pair_unique.py` chỉ nhận dataset có trong `DATASETS`. | `choices` được tạo lúc gọi hàm, nên đăng ký biến thể vào dict `lib.config.DATASETS` trước khi gọi `main()` cùng tiến trình. |
+| B8 | `anonymize.py` tối ưu đồng thời mọi ảnh của một người ở 1024px, có thể hết VRAM trên T4. | Đo VRAM ở subset. Hết VRAM thì báo, không tự giảm độ phân giải hay số ảnh. |
+| B9 | Seed không nằm trong tên thư mục fake pool và `experiments/<hash>`. Đổi `seed` vẫn nhận kết quả cũ. | Ghi nguồn gốc vào `pool_meta.json` (seed, số mẫu) và `protection_meta.json` (seed, SHA-256 của key map và của các latent). Không khớp hoặc thiếu file thì báo lỗi, không tự xóa. |
+| B10 | `DATASETS` chỉ nằm trong bộ nhớ. Notebook chạy kernel mới sẽ không thấy biến thể. | Mỗi notebook gọi lại `run_inversion` với cùng tham số. Khi đã đủ latent, hàm chỉ đăng ký lại, không nạp model. |
+
+## Phụ lục B. Định nghĩa phép đo
+
+| Đo | Cặp so sánh |
+|---|---|
+| Ngưỡng | Cặp impostor trên ảnh gốc của **tập ngưỡng riêng**, không trùng người với tập kiểm thử **bản full** (CelebA-HQ 307 người, VGGFace2 300 người), kể cả khi đang chạy subset. Ảnh được căn chỉnh về 256×256 bằng cùng `FaceAligner` với ảnh kiểm thử. Tính riêng cho từng mô hình FR và dataset. Quét FMR 0.1%, 0.01%, 0.001%. |
+| PSR Tab. 1 (E1) | Ảnh bảo vệ với chính ảnh gốc của nó; thành công khi `score < threshold` |
+| PSR Tab. 2, 6 (E5, E7) | E5: cùng ảnh gốc, khóa 1 với khóa 2. E7: như E1, IR152, từng khóa một |
+| EER/AUC (E3) | Trong tập ảnh bảo vệ. Genuine: cùng người; impostor: khác người. Báo cáo cả `per_identity` và `shared`, cho cả 4 mô hình FR vì bài không nêu dùng mô hình nào |
+| D_sys (E6) | Mated: cùng người, khác khóa. Non-mated: khác người, khác khóa |
+| PSR Tab. 4 (E11) | Ảnh tái tạo với ảnh gốc |
+| FID (E4) | Ảnh gốc đã căn chỉnh với ảnh bảo vệ, cùng kích thước 256×256 |
+
+`D_sys` theo Gomez-Barrero: `LR(s) = p(s|mated) / p(s|non-mated)`; `D(s) = 0` nếu `LR·ω ≤ 1`, ngược lại `D(s) = 2·LR·ω/(1 + LR·ω) − 1`; `D_sys = ∫ p(s|mated)·D(s) ds`.
+
+FMR 0.001% cần nhiều cặp: N ảnh cho khoảng N²/2 cặp impostor, nên tập ngưỡng cần tối thiểu 1.500 ảnh. Tập này qua `FaceAligner` rồi qua mô hình FR, không qua StyleGAN2.

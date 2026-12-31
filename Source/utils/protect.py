@@ -2,7 +2,7 @@
 
 Wraps ``create_fake_dataset.py``, ``pair_unique.py`` pairing logic, and
 ``anonymize.py`` without modifying the original scripts, while addressing
-traps B1, B4, B5, B6, and B7 documented in ``docs/orca_spec.md`` and tracking
+traps B1, B4, B5, B6, and B7 documented in ``notebooks/experiment_plan.md`` and tracking
 seed/latent provenance across interrupted or repeated runs.
 """
 

@@ -1,7 +1,7 @@
 """Evaluation metrics for FaceAnonyMixer reproduction experiments.
 
 Implements biometric privacy, utility, unlinkability, and image quality metrics
-specified in ``docs/orca_spec.md`` (sections 4.2 and 4.3):
+defined in ``notebooks/experiment_plan.md`` (Appendix B):
 
 - ``genuine_impostor_scores``: pairwise cosine scores within or across sets.
 - ``threshold_at_fmr``: conservative decision threshold at a target FMR.
@@ -131,7 +131,7 @@ def genuine_impostor_scores(
         pairs (mated); ``impostor`` holds different-ID pairs (non-mated).
 
     Note:
-        Matches ``docs/orca_spec.md`` section 4.3 (thresholding, E3, E6).
+        Matches ``notebooks/experiment_plan.md``, Appendix B (thresholding, E3, E6).
         Cosine similarity is ``u . v / (||u|| ||v||)``; higher means more similar.
     """
     emb_a, ids_a, _ = _extract_embedding_set(a, require_stems=False, name="a")
@@ -248,7 +248,7 @@ def threshold_at_fmr(impostor: np.ndarray, fmr: float) -> float:
 
     Note:
         Matches FaceAnonyMixer Sec. 4 (FMR = 0.1%, 0.01%, 0.001%) and
-        ``docs/orca_spec.md`` sections 4.1, 4.3, and 5 (T3).
+        ``notebooks/experiment_plan.md``, Appendix B.
     """
     raw = np.asarray(impostor)
     step_dtype = (

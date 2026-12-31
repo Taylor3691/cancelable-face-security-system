@@ -5,6 +5,7 @@ Trong các bảng PSR, mỗi ô ghi **đo được / bài báo** (%).
 
 > **Phạm vi kết luận.** Mỗi bộ chỉ có 10 người (CelebA-HQ 38 ảnh, VGGFace2 50 ảnh). Lần chạy này xác nhận notebook
 > **chạy được** từ đầu đến cuối. Nó chưa xác nhận số liệu khớp bài báo; việc đó cần bản full. Cột bài báo chỉ để tham khảo.
+> E1, E3 và E4 đã có bản full: [`results_full.md`](results_full.md).
 
 ## 1. Tóm tắt
 
@@ -27,7 +28,7 @@ Trong các bảng PSR, mỗi ô ghi **đo được / bài báo** (%).
 
 | Mục | Giá trị |
 |---|---|
-| GPU | A100-SXM4-40GB |
+| GPU | A100-SXM4-40GB cho E1–E7 (notebook 00–02); L4 cho E8–E11 (notebook 03–04) |
 | Phần mềm | Python 3.13.18, PyTorch 2.14.1+cu130, CUDA 13.0 |
 | Tham số | 50 bước Adam, lr 0.01; λ của L_anon / L_attr / L_idp = 10 / 0.15 / 10; inversion chỉ dùng e4e (0 bước) |
 | Seed | 42; khóa 1 đến 5 dùng seed 42 đến 46 |

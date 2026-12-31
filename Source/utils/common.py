@@ -2,7 +2,7 @@
 
 Covers seeding, environment checks, dynamic dataset registration (trap B7),
 safe in-process invocation of original scripts, JSON run logging, and timing.
-See ``docs/orca_spec.md`` section 4.2 for the fixed interface.
+Trap codes (B1-B10) are listed in ``notebooks/experiment_plan.md``, Appendix A.
 """
 
 from __future__ import annotations

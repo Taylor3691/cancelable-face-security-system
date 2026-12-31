@@ -5,7 +5,7 @@ reproduction experiments (Section 4.1 of arXiv:2508.05636v1). Handles original
 code traps B2 (per-variant inversion directories), B3 (rebuilding an aligned
 dataset root without double-aligning), and B7 (dynamic dataset registration).
 
-See ``docs/orca_spec.md`` sections 3, 4.2, and 5 (T2) for the fixed interface.
+Trap codes are listed in ``notebooks/experiment_plan.md``, Appendix A.
 """
 
 from __future__ import annotations
@@ -429,7 +429,7 @@ def prepare_threshold_set(
     even when running on ``subset``.
 
     Samples ``n_images`` images balanced across remaining identities via round-robin
-    to maximize impostor pairs for FMR 0.1% / 0.01% / 0.001% (spec Sec. 4.3),
+    to maximize impostor pairs for FMR 0.1% / 0.01% / 0.001% (experiment plan, App. B),
     aligns each image to 256x256 using ``lib.aligner.FaceAligner`` (matching
     ``invert.py``), saves to ``<out_dir>/<id>/<stem>.jpg`` with error logs
     readable by :func:`count_images`, and writes ``threshold_meta.json`` upon
@@ -525,7 +525,7 @@ def prepare_threshold_set(
 def run_inversion(variant: str, raw_root: str, num_steps: int) -> str:
     """Run e4e + PTI inversion for a dataset variant and build its aligned root.
 
-    Handles three traps in the original codebase (``docs/orca_spec.md`` Sec. 3):
+    Handles three traps in the original codebase (see ``notebooks/experiment_plan.md``, App. A):
     - **B2:** Writes latents to ``datasets/inv_pivot/<variant>/`` and refuses to
       mix different ``num_steps`` under the same ``variant`` name.
     - **B3:** Rebuilds ``datasets/aligned/<variant>/train/<id>/<stem>.jpg`` from

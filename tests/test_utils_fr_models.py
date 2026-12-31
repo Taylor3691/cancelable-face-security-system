@@ -90,7 +90,7 @@ def test_public_interface_and_constants():
     assert set(fr_models.MODEL_SPECS.keys()) == set(fr_models.FR_NAMES)
     assert set(fr_models.WEIGHT_SOURCES.keys()) == set(fr_models.FR_NAMES)
 
-    # Check exact callable signatures from docs/orca_spec.md §4.2
+    # Check exact callable signatures of the public API
     sig_dl = inspect.signature(fr_models.download_fr_weights)
     req_dl = [
         p.name for p in sig_dl.parameters.values()

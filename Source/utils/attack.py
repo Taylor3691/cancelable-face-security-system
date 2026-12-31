@@ -623,7 +623,7 @@ def _resolve_original_root(original_root: str) -> Path:
     """Resolve ``<dir>/<id>/<stem>.jpg`` root from ``original_root``.
 
     Accepts either an aligned dataset root containing ``train/<id>/<stem>.jpg``
-    (spec Sec. 4.1) or a direct identity-organised folder ``<dir>/<id>/<stem>.jpg``.
+    or a direct identity-organised folder ``<dir>/<id>/<stem>.jpg``.
     """
     root = Path(original_root)
     if not root.is_dir():
